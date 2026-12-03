@@ -22,6 +22,7 @@ import { toCreasedNormals, mergeVertices } from 'three/examples/jsm/utils/Buffer
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { initHaiChien } from './chien-dau.js';
 import { makeGaChoi } from './hon-ga-choi.js';
+import { datNhan, chotNhan } from './nhan.js';
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/800.css';
@@ -1130,12 +1131,16 @@ const game = {
 };
 const toastsEl = $('toasts'), actEl = $('act'), actLbl = actEl.querySelector('span'), objEl = $('obj');
 
-/** Hiện một dòng thông báo giữa màn hình, tự mờ sau vài giây. @param {string} msg @param {''|'good'|'bad'|'info'} kind */
+/**
+ * Hiện một dòng thông báo phía trên màn hình, tự mờ sau 1,8–3,8 giây tuỳ độ dài.
+ * Tối đa 2 dòng cùng lúc (yêu cầu chủ game 03/12/2026: toast nhỏ, đặt cao, tắt nhanh).
+ * @param {string} msg nội dung @param {''|'good'|'bad'|'info'} kind màu viền
+ */
 function toast(msg, kind = '') {
   const d = document.createElement('div'); d.className = 'toast ' + kind; d.textContent = msg;
   toastsEl.appendChild(d);
-  while (toastsEl.children.length > 3) toastsEl.firstChild.remove();
-  setTimeout(() => { d.style.opacity = 0; setTimeout(() => d.remove(), 600); }, 4800);
+  while (toastsEl.children.length > 2) toastsEl.firstChild.remove();
+  setTimeout(() => { d.style.opacity = 0; setTimeout(() => d.remove(), 600); }, Math.min(3800, 1800 + msg.length * 20));
 }
 
 /** Phát một hạt bọt theo toạ độ thế giới (dùng cho vệt nước của tàu lạ). */
@@ -1566,6 +1571,9 @@ function updateAction(dt) {
     if (mode === 'kt' && f.sneaky && f.prog > 0.45) { f.sneaky = false; f.state = 'chay'; f.prog = 0; f.warned = false; toast(`Tàu ${f.name} bất ngờ nổ máy bỏ chạy! Đuổi theo!`, 'bad'); }
     else if (f.prog >= 1) { f.prog = 0; if (mode === 'dung') stopVessel(f); else inspect(f); }
   }
+  // nút vàng chỉ hiện khi có tàu trong tầm làm việc (dừng tàu < 75 m, kiểm tra < 40 m) hoặc đang giữ dở
+  const inRange = !!f && !game.over && (mode === 'dung' ? f.d < 75 : f.d < 40);
+  actEl.classList.toggle('hide', !inRange && !(f && f.prog > 0));
   actEl.classList.toggle('off', !ok);
   actEl.style.setProperty('--p', f ? Math.min(1, f.prog).toFixed(3) : 0);
   if (actLbl.textContent !== label) actLbl.textContent = label;
@@ -1598,7 +1606,7 @@ function updateMarks() {
     const txt = arrow + (nm ? `${nm} · ${st}` : st) + ` · ${Math.round(s.d)} m`;
     if (txt !== s.txt) { s.txt = txt; el.innerHTML = txt; }
     el.style.display = '';
-    el.style.borderLeftColor = col;
+    el.style.borderLeftColor = col; datNhan(el, s.d, isF, col);
     el.style.transform = `translate(${x | 0}px, ${y | 0}px) translate(-50%, -100%)` + (isF ? ' scale(1.12)' : '');
   }
 }
@@ -1610,7 +1618,7 @@ function drawRadar() {
   if (radarCv.width !== S0 * dpr) { radarCv.width = radarCv.height = S0 * dpr; }
   const c = rctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, S0, S0);
   c.save(); c.beginPath(); c.arc(R, R, R - 1, 0, 7); c.clip();
-  const bg = c.createRadialGradient(R, R, 0, R, R, R); bg.addColorStop(0, 'rgba(6,40,40,.86)'); bg.addColorStop(1, 'rgba(2,14,20,.9)');
+  const bg = c.createRadialGradient(R, R, 0, R, R, R); bg.addColorStop(0, 'rgba(6,40,40,.32)'); bg.addColorStop(1, 'rgba(2,14,20,.55)'); // nền trong để thấy biển phía sau
   c.fillStyle = bg; c.fill();
   const range = 1000, k = (R - 4) / range, fx = Math.cos(ship.head), fz = -Math.sin(ship.head), rx = -fz, rz = fx;
   const P = (x, z) => { const dx = x - ship.pos.x, dz = z - ship.pos.z; return [R + (dx * rx + dz * rz) * k, R - (dx * fx + dz * fz) * k]; };
@@ -1711,7 +1719,8 @@ function gameTick(dt, now) {
   if (!mapEl.hidden) drawMap();
   if (game.started) {
     const el = (game.over ? game.tEnd : now) - game.t0;
-    const s = `Bắt giữ tàu lậu <b>${game.caught}/${GOAL}</b> · Đã kiểm tra ${game.checked}/${NV} · ${fmtT(el)} · ${game.score} điểm` + CD.obj();
+    // dòng mục tiêu rút gọn (03/12/2026): bắt lậu · kiểm tra · giờ · điểm (+ hải tặc/tàu mẹ)
+    const s = `Bắt <b>${game.caught}/${GOAL}</b> · Kiểm ${game.checked}/${NV} · ${fmtT(el)} · ${game.score} đ` + CD.obj();
     if (objEl.innerHTML !== s) objEl.innerHTML = s;
   }
   // máy yếu: tắt bóng khe trước, rồi hạ dần độ phân giải
@@ -1736,6 +1745,11 @@ actEl.addEventListener('pointerdown', e => { actEl.setPointerCapture(e.pointerId
 for (const ev of ['pointerup', 'pointercancel']) actEl.addEventListener(ev, () => (game.act = false));
 mapEl.addEventListener('pointerdown', toggleMap);
 $('bMap').onclick = toggleMap;
+radarCv.addEventListener('click', toggleMap); // chạm radar để mở hải đồ
+// Nút menu gom các nút phụ: bấm để bung/thu; chạm ra ngoài thì thu lại
+const menuEl = $('menu');
+$('bMenu').onclick = () => menuEl.classList.toggle('open');
+addEventListener('pointerdown', e => { if (!menuEl.contains(e.target)) menuEl.classList.remove('open'); });
 $('bAgain').onclick = () => location.reload();
 $('bMore').onclick = () => { $('end').hidden = true; CD.endless(); };
 
@@ -2180,6 +2194,7 @@ function frame(fixed) {
 
   gameTick(dt, now);
   CD.update(dt, now, t);
+  chotNhan(); // sau khi mọi hệ thống nhãn đã đặt chỗ: chọn ≤ 3 nhãn hiện chữ, còn lại thành chấm
   pMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   smokeMat.uniforms.uScale.value = pMat.uniforms.uScale.value;
   grade.uniforms.uTime.value = t % 10;

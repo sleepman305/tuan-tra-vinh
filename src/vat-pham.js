@@ -9,6 +9,7 @@
  * Căn cứ luật rơi đồ, độ hiếm, hiệu ứng: docs/kich-ban-hai-chien.md mục 4.
  */
 import * as THREE from 'three';
+import { datNhan } from './nhan.js';
 
 /** Độ hiếm: tên, màu, hệ số k nhân vào hiệu ứng, trọng số rơi thường (%). */
 export const RAR = [
@@ -328,6 +329,7 @@ export function createVatPham(ctx) {
         if (el._t !== txt) { el._t = txt; el.textContent = txt; }
         el.style.borderLeftColor = RAR[c.ri].col; el.style.color = c.ri ? RAR[c.ri].col : '';
         el.style.display = ''; el.style.transform = `translate(${((_v.x * 0.5 + 0.5) * W) | 0}px,${((-_v.y * 0.5 + 0.5) * H) | 0}px) translate(-50%,-100%)`;
+        datNhan(el, d, false, RAR[c.ri].col); // xa thì thu thành chấm màu độ hiếm (src/nhan.js)
       }
       for (let k = li; k < labels.length; k++) labels[k].style.display = 'none';
       // thẻ vật phẩm

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { createFx } from './hieu-ung.js';
 import { createVatPham, ITEMS, paintIcon } from './vat-pham.js';
 import { makePirate, waveFlag } from './hai-tac.js';
+import { datNhan } from './nhan.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -215,9 +216,11 @@ export function initHaiChien(ctx) {
   // ---------- Giao diện ----------
   const ui = document.createElement('div'); ui.id = 'cd';
   ui.innerHTML = `
-  <div id="cdHud" class="panel">
-    <div class="cdh1"><em>Thân tàu</em><b id="cdHpT">100/100</b><i id="cdBurn">ĐANG CHÁY</i></div>
-    <div class="cdbar"><s id="cdHpS"></s><u id="cdHpU"></u></div>
+  <div id="cdHud" class="panel" title="Chạm để xem chi tiết">
+    <div class="cdtop"><div class="cdbar"><s id="cdHpS"></s><u id="cdHpU"></u></div><i id="cdBurn" title="Đang cháy">🔥</i></div>
+    <div id="cdRow"></div>
+    <div id="cdMore">
+    <div class="cdh1"><em>Thân tàu</em><b id="cdHpT">100/100</b></div>
     <div class="cdst">
       <span title="Giáp"><i class="ico" data-i="giap"></i><b id="cdA">0 %</b></span>
       <span title="Hoả lực"><i class="ico" data-i="hoa-luc"></i><b id="cdF">×1</b></span>
@@ -225,6 +228,7 @@ export function initHaiChien(ctx) {
       <span title="Lái"><i class="ico" data-i="banh-lai"></i><b id="cdL">×1</b></span>
     </div>
     <div id="cdWps"></div>
+    </div>
   </div>
   <div id="cdFire" class="off"><span>BẮN</span><em>F</em></div>
   <div id="cdMis" class="off"><i class="ico" data-i="ten-lua"></i><b>0</b><em>R</em></div>
@@ -250,6 +254,7 @@ export function initHaiChien(ctx) {
   const vig = { r: ui.querySelector('#cdVig .r'), o: ui.querySelector('#cdVig .o'), w: ui.querySelector('#cdVig .w') };
   let hudDirty = true, hudKey = '';
 
+  hud.addEventListener('click', () => hud.classList.toggle('open')); // chạm bảng thân tàu để mở/thu chi tiết
   fireBtn.addEventListener('pointerdown', e => { fireBtn.setPointerCapture(e.pointerId); me.btnFire = true; });
   for (const ev of ['pointerup', 'pointercancel']) fireBtn.addEventListener(ev, () => (me.btnFire = false));
   misBtn.addEventListener('pointerdown', () => launchMissile());
@@ -291,7 +296,7 @@ export function initHaiChien(ctx) {
     const key = [Math.ceil(me.hp), me.hpMax, me.burning > 0, me.armor, me.fire, me.spd, me.lai, me.wp.smg, me.wp.mg, me.wp.water, me.wp.missile, me.ammo, me.missiles, me.items.ext, me.items.rep, me.items.smoke].join('|');
     if (key === hudKey && !hudDirty) return; hudKey = key; hudDirty = false;
     $('cdHpT').textContent = `${Math.max(0, Math.ceil(me.hp))}/${me.hpMax}`;
-    $('cdBurn').style.display = me.burning > 0 ? '' : 'none';
+    $('cdBurn').style.display = me.burning > 0 ? 'block' : 'none';
     $('cdA').textContent = pct(me.armor); $('cdF').textContent = '×' + nf1(me.fire); $('cdS').textContent = '×' + nf1(me.spd); $('cdL').textContent = '×' + nf1(me.lai);
     const rows = [];
     if (me.wp.smg) rows.push(['sung-tieu-lien', 'Tiểu liên', me.wp.smg, '∞']);
@@ -302,6 +307,13 @@ export function initHaiChien(ctx) {
     wps.innerHTML = rows.length ? rows.map(r => `<div class="wp"><i class="ico" data-i="${r[0]}"></i><b>${r[1]}</b>${r[2] ? `<em>${LA_MA[r[2]]}</em>` : ''}<span${r[0] === 'sung-may' && me.ammo === 0 ? ' class="out"' : ''}>${r[3]}</span></div>`).join('')
       : '<p class="none">Chưa có vũ khí — vớt thùng hàng có cột sáng</p>';
     wps.querySelectorAll('.ico[data-i]').forEach(el => paintIcon(el, el.dataset.i));
+    // hàng biểu tượng gọn: vũ khí (ảnh + số đạn) + giáp nếu đã có; chi tiết nằm trong #cdMore
+    const ammo = r => r[0] === 'sung-may' ? String(me.ammo) : r[0] === 'ten-lua' ? String(me.missiles) : '∞';
+    const cells = rows.map(r => `<span title="${r[1]}"><i class="ico" data-i="${r[0]}"></i><b${r[0] === 'sung-may' && me.ammo === 0 ? ' class="out"' : ''}>${ammo(r)}</b></span>`);
+    if (me.armor > 0) cells.push(`<span title="Giáp"><i class="ico" data-i="giap"></i><b>${pct(me.armor)}</b></span>`);
+    const row = $('cdRow');
+    row.innerHTML = cells.length ? cells.join('') : '<span class="none">Chưa có vũ khí</span>';
+    row.querySelectorAll('.ico[data-i]').forEach(el => paintIcon(el, el.dataset.i));
     misBtn.querySelector('b').textContent = me.missiles;
     for (const b of ui.querySelectorAll('#cdItems button')) { const n = me.items[b.dataset.k]; b.querySelector('b').textContent = n; b.classList.toggle('none', !n); }
   }
@@ -757,6 +769,7 @@ export function initHaiChien(ctx) {
   // ---------- Nhãn, khung ngắm, thanh máu trùm, viền màn hình ----------
   function updateUi(dt, t) {
     const Wd = innerWidth, Hd = innerHeight;
+    const mr = maxRange(), tg = mr && !me.dead && game.started ? pick(mr) : null; // mục tiêu đang khoá
     for (const f of foes) {
       const el = f.el;
       if (f.dead || f.d > 1200) { el.style.display = 'none'; continue; }
@@ -766,10 +779,11 @@ export function initHaiChien(ctx) {
       if (txt !== f.txt) { f.txt = txt; el.querySelector('span').textContent = txt; }
       el.querySelector('u').style.width = (clamp(f.hp / f.hpMax, 0, 1) * 100).toFixed(1) + '%';
       el.style.display = ''; el.classList.toggle('hit', f.hitT > 0);
-      el.style.transform = `translate(${((_a.x * 0.5 + 0.5) * Wd) | 0}px,${((-_a.y * 0.5 + 0.5) * Hd) | 0}px) translate(-50%,-100%)`;
+      const hw = (el.offsetWidth || 20) / 2 + 4, sx = clamp((_a.x * 0.5 + 0.5) * Wd, hw, Wd - hw); // kẹp nhãn trong màn hình
+      el.style.transform = `translate(${sx | 0}px,${((-_a.y * 0.5 + 0.5) * Hd) | 0}px) translate(-50%,-100%)`;
+      datNhan(el, f.d, f === tg, '#ff3b30'); // xa thì thu thành biểu tượng nhỏ (src/nhan.js)
     }
     // khung ngắm đỏ trên mục tiêu chính
-    const mr = maxRange(), tg = mr && !me.dead && game.started ? pick(mr) : null;
     if (tg) {
       _a.set(tg.pos.x, tg.g.position.y + 2, tg.pos.z).project(camera);
       if (_a.z < 1) {
@@ -889,7 +903,7 @@ export function initHaiChien(ctx) {
       if (!game.started) return '';
       const n = foes.filter(f => !f.dead).length;
       if (boss) return ` · <b>Tàu mẹ ${Math.round(100 * boss.hp / boss.hpMax)} %</b>`;
-      return ` · ${CHAP[Math.floor(chap)] ? CHAP[Math.floor(chap)][1] : ''}${n ? ` · Hải tặc: <b>${n}</b>` : ''}`;
+      return n ? ` · Hải tặc <b>${n}</b>` : ''; // tên chương đã có ở băng-rôn, không nhắc lại
     },
     /** Hai ô thống kê hải chiến cho màn kết quả. */
     endStats: () => `<div class="stat"><i>Hải tặc bị đánh chìm</i><b>${me.kills}</b></div><div class="stat"><i>Vật phẩm đã vớt</i><b>${me.picked}</b></div>`,
