@@ -21,6 +21,8 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { toCreasedNormals, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { initHaiChien } from './chien-dau.js';
+import { ITEMS } from './vat-pham.js';
+import { initBatNgo } from './bat-ngo.js';
 import { makeGaChoi } from './hon-ga-choi.js';
 import { datNhan, chotNhan } from './nhan.js';
 import '@fontsource/be-vietnam-pro/400.css';
@@ -1912,6 +1914,7 @@ function startAudio() {
   initMusic(ctx);
 }
 function horn() {
+  BN.onHorn(); // bất ngờ: còi chào tàu du lịch
   if (!audio || !soundOn) return;
   const { ctx, master } = audio, g = ctx.createGain(), now = ctx.currentTime;
   g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.5, now + 0.08); g.gain.setValueAtTime(0.5, now + 1.1); g.gain.linearRampToValueAtTime(0, now + 1.4);
@@ -1944,13 +1947,30 @@ $('bAO').classList.toggle('on', ao.enabled);
 $('bAO').onclick = () => { ao.enabled = !ao.enabled; $('bAO').classList.toggle('on', ao.enabled); };
 $('bPost').onclick = () => { postOn = !postOn; $('bPost').classList.toggle('on', postOn); grade.uniforms.uAmt.value = postOn ? 1 : 0; applyState(); };
 
-// núm bánh lái (tự về giữa khi buông)
+/**
+ * Trợ lái (03/12/2026 — chủ game chê "lái hơi khó", ưu tiên iPhone):
+ * - tapOn: LÁI CHẠM — chạm/kéo một ngón lên mặt biển thì tàu tự quay mũi về đó (ga giữ nguyên); mặc định bật trên màn cảm ứng.
+ * - tapHead: hướng đích của lái chạm (radian) hoặc null; tapping: id ngón tay đang giữ.
+ * - follow: mục tiêu TỰ BÁM {kind:'foe'|'tau'|'thung', ref, name} hoặc null; chạm bánh lái/cần ga/A-D là thôi.
+ * - holdHead: hướng đang giữ khi nhả lái (không ai lái thì tàu tự giữ hướng).
+ * - avoid: lực bẻ lái tránh đá (lọc mượt), warnT: lần cảnh báo gần nhất.
+ */
+const pilot = { tapOn: isMobile || new URLSearchParams(location.search).get('laicham') === '1', tapHead: null, tapping: null, follow: null, holdHead: null, avoid: 0, warnT: -99, auto: false };
+/** Huỷ mọi chế độ lái tự động (gọi khi người chơi tự cầm lái). */
+function pilotCancel() { pilot.tapHead = null; pilot.follow = null; pilot.holdHead = null; }
+let steerKnob = null, steerPad = null;
+// núm bánh lái: có vùng chết 12 % ở giữa, buông tay thì trượt về giữa (CSS transition)
 {
-  const el = $('steer'), knob = el.querySelector('i');
-  const set = e => { const r = el.getBoundingClientRect(); steerTouch = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width / 2 - 25))); knob.style.left = (50 + steerTouch * 45) + 'px'; };
-  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); steerActive = true; startAudio(); set(e); });
+  const el = $('steer'), knob = el.querySelector('i'); steerKnob = knob; steerPad = el;
+  const DZ = 0.12;
+  const set = e => {
+    const r = el.getBoundingClientRect(), raw = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width / 2 - 25)));
+    steerTouch = Math.abs(raw) < DZ ? 0 : Math.sign(raw) * (Math.abs(raw) - DZ) / (1 - DZ);
+    knob.style.left = (50 + raw * 45) + 'px';
+  };
+  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); steerActive = true; el.classList.add('drag'); pilotCancel(); startAudio(); set(e); });
   el.addEventListener('pointermove', e => { if (steerActive) set(e); });
-  const end = () => { steerActive = false; steerTouch = 0; knob.style.left = '50px'; };
+  const end = () => { steerActive = false; steerTouch = 0; el.classList.remove('drag'); knob.style.left = '50px'; };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
 // cần ga (giữ nguyên vị trí khi buông, dưới vạch = lùi)
@@ -1960,23 +1980,47 @@ const thrY = v => THR_TOP + (1 - (v - THR_MIN) / (1 - THR_MIN)) * (THR_BOT - THR
   const el = $('thr'), knob = el.querySelector('i'); let on = false;
   el.querySelector('b').style.top = (thrY(0) + 24) + 'px';
   const set = e => { const r = el.getBoundingClientRect(); const y = Math.max(THR_TOP, Math.min(THR_BOT, e.clientY - r.top - 25)); let v = 1 - (y - THR_TOP) / (THR_BOT - THR_TOP); v = THR_MIN + v * (1 - THR_MIN); ship.throttle = Math.abs(v) < 0.05 ? 0 : v; };
-  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); on = true; startAudio(); set(e); });
+  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); on = true; pilot.follow = null; startAudio(); set(e); });
   el.addEventListener('pointermove', e => { if (on) set(e); });
   el.addEventListener('pointerup', () => (on = false)); el.addEventListener('pointercancel', () => (on = false));
   var thrKnob = knob;
 }
-// vuốt màn hình để xoay góc nhìn, chụm để thu phóng
+// Vòng vàng trên mặt nước đánh dấu điểm vừa chạm khi lái chạm
+const tapRing = new THREE.Mesh(new THREE.RingGeometry(3, 4.2, 48), new THREE.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+tapRing.rotation.x = -Math.PI / 2; tapRing.renderOrder = 3; scene.add(tapRing); let tapRingT = 9, tapRingS = 1;
+const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _sea = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3();
+/**
+ * Lái chạm: đổi điểm chạm trên màn hình thành hướng đích cho tàu (giao tia nhìn với mặt biển y = 0).
+ * Chạm lên trời (tia không cắt mặt biển) thì lấy hướng ngang của tia. @param {PointerEvent} e
+ */
+function tapSteer(e) {
+  _ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  _ray.setFromCamera(_ndc, camera);
+  let x, z;
+  if (_ray.ray.intersectPlane(_sea, _hit) && _hit.distanceTo(camera.position) < 3000) { x = _hit.x; z = _hit.z; }
+  else { x = ship.pos.x + _ray.ray.direction.x * 500; z = ship.pos.z + _ray.ray.direction.z * 500; }
+  if (Math.hypot(x - ship.pos.x, z - ship.pos.z) < 6) return; // chạm ngay trên tàu: bỏ qua
+  pilot.tapHead = Math.atan2(-(z - ship.pos.z), x - ship.pos.x); pilot.follow = null; pilot.holdHead = null;
+  tapRing.position.set(x, 0.35, z); tapRingT = 0;
+  tapRingS = Math.min(8, Math.max(1, Math.hypot(x - camera.position.x, z - camera.position.z) / 45)); // xa thì vòng to hơn để ngón tay vẫn thấy
+}
+// vuốt màn hình để xoay góc nhìn, chụm để thu phóng; khi bật LÁI CHẠM thì một ngón = lái, hai ngón = thu phóng
 {
   const pts = new Map(); let pinch = 0;
   const cv = renderer.domElement;
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); startAudio(); });
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); startAudio();
+    if (pilot.tapOn && game.started && pts.size === 1) { pilot.tapping = e.pointerId; tapSteer(e); }
+    else if (pts.size > 1) pilot.tapping = null;
+  });
   cv.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p) return;
-    if (pts.size === 1) { cam.yaw -= (e.clientX - p.x) * 0.006; cam.pitch = Math.max(0.02, Math.min(1.2, cam.pitch + (e.clientY - p.y) * 0.004)); cam.lastDrag = performance.now() / 1000; }
+    if (pilot.tapping === e.pointerId && pts.size === 1) tapSteer(e);
+    else if (pts.size === 1 && !pilot.tapOn) { cam.yaw -= (e.clientX - p.x) * 0.006; cam.pitch = Math.max(0.02, Math.min(1.2, cam.pitch + (e.clientY - p.y) * 0.004)); cam.lastDrag = performance.now() / 1000; }
     p.x = e.clientX; p.y = e.clientY;
     if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) cam.dist = Math.max(12, Math.min(140, cam.dist * pinch / d)); pinch = d; }
   });
-  const up = e => { pts.delete(e.pointerId); pinch = 0; };
+  const up = e => { pts.delete(e.pointerId); pinch = 0; if (pilot.tapping === e.pointerId) pilot.tapping = null; };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { cam.dist = Math.max(12, Math.min(140, cam.dist * (1 + e.deltaY * 0.001))); }, { passive: true });
 }
@@ -2015,6 +2059,105 @@ const CD = initHaiChien({
   waveH: (x, z) => waveH(x, z, t, S.amp), emitW, toast, vesselHull, shadowy, deckY, sailors: SAILORS,
   getAudio: () => audio, soundOn: () => soundOn, win, gaChoi: GA_CHOI,
 });
+// Bất ngờ trên vịnh (cá heo, thuyền buồm nâu, tàu du lịch, pháo hoa + cờ) — xem src/bat-ngo.js; gọi thử ?batngo=<tên>
+const BN = initBatNgo({
+  scene, boat, ship, fwd, game, toast, emitW, waveH: (x, z) => waveH(x, z, t, S.amp), getAudio: () => audio, soundOn: () => soundOn,
+  buoi: () => choice.t, QS, CD, towers, renderer, camera, gaChoi: GA_CHOI, isMobile,
+});
+
+// ---------- Trợ lái: điều khiển hướng, tự bám mục tiêu, tránh đá ----------
+/** Hiệu hai góc, gói về (-π, π]. @param {number} a @param {number} b @returns {number} */
+const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+/**
+ * Bộ điều khiển hướng (tỉ lệ + giảm chấn theo tốc độ quay) — ra lệnh bánh lái để mũi tàu tới `target` mà không lắc qua lại.
+ * @param {number} target hướng đích (radian, cùng quy ước ship.head) @returns {number} lệnh bánh lái −1..1
+ */
+function headCtl(target) {
+  const s = ship.v < -0.3 ? -1 : 1;
+  return Math.max(-1, Math.min(1, (angDiff(target, ship.head) * 2.4 - ship.yawRate * 1.6) * s));
+}
+const FOE_TEN = { xuong: 'Xuồng hải tặc', vutrang: 'Tàu vũ trang', me: 'Tàu mẹ Hắc Long' };
+/**
+ * Chọn mục tiêu cho nút TỰ BÁM: hải tặc gần nhất (≤ 600 m) → tàu lạ đang làm việc → thùng hàng gần nhất (≤ 500 m).
+ * @returns {{kind:'foe'|'tau'|'thung', ref:object, name:string}|null}
+ */
+function pickFollow() {
+  let best = null, bd = 600;
+  for (const f of CD.foes) if (!f.dead && f.d < bd) { bd = f.d; best = { kind: 'foe', ref: f, name: FOE_TEN[f.type] || 'Hải tặc' }; }
+  if (best) return best;
+  // tàu lạ đang làm việc và thùng hàng: lấy cái gần hơn
+  const v = game.focus; bd = 500;
+  if (v && v.state !== 'xong') { best = { kind: 'tau', ref: v, name: v.known ? `Tàu ${v.name}` : 'Tàu lạ' }; bd = Math.min(bd, v.d); }
+  for (const c of CD.vp.crates) { if (c.picked) continue; const d = Math.hypot(c.root.position.x - ship.pos.x, c.root.position.z - ship.pos.z); if (d < bd) { bd = d; best = { kind: 'thung', ref: c, name: (ITEMS[c.id] && ITEMS[c.id].ten) || 'Thùng hàng' }; } }
+  return best;
+}
+/**
+ * Một bước TỰ BÁM: quay mũi về mục tiêu, tự chỉnh ga để giữ khoảng cách hợp lý
+ * (hải tặc 70 m — tàu mẹ 160 m, vòng quanh khi đã đủ gần; tàu lạ ~24 m và chậm dưới 7 hải lý/giờ để kiểm tra; tàu bỏ chạy: hết ga; thùng: lao qua để vớt).
+ * @returns {number|null} lệnh bánh lái, hoặc null khi mục tiêu không còn (chìm, đã kiểm tra, đã vớt)
+ */
+function followStep() {
+  const f = pilot.follow, r = f.ref; let x, z, stand = 0, fast = false;
+  if (f.kind === 'foe') { if (r.dead) return null; x = r.pos.x; z = r.pos.z; stand = r.type === 'me' ? 160 : 70; }
+  else if (f.kind === 'tau') { if (r.state === 'xong') return null; x = r.pos.x; z = r.pos.z; fast = r.state === 'chay'; stand = 24; }
+  else { if (r.picked) return null; x = r.root.position.x; z = r.root.position.z; }
+  const dx = x - ship.pos.x, dz = z - ship.pos.z, d = Math.hypot(dx, dz);
+  let head = Math.atan2(-dz, dx);
+  if (f.kind === 'foe' && d < stand) head += Math.PI / 2 * (angDiff(head, ship.head) >= 0 ? -1 : 1); // đủ gần: chạy vòng quanh, súng tự ngắm
+  ship.throttle = fast ? 1 : f.kind === 'thung' ? Math.max(0.45, Math.min(1, d / 60)) : Math.max(f.kind === 'tau' ? 0.05 : 0.3, Math.min(1, (d - stand) / 90));
+  return headCtl(head);
+}
+/**
+ * Tự né đảo nhẹ: núi đá nằm trong hành lang phía trước (dài 30 m + 4 s chạy) thì cộng thêm lực bẻ lái sang bên kia,
+ * lọc mượt để không giật; cảnh báo bằng toast + tiếng bíp, nhiều nhất 6 giây một lần.
+ * @param {number} cmd lệnh bánh lái hiện có @param {number} dt @returns {number} lệnh đã cộng lực tránh
+ */
+function avoidRocks(cmd, dt) {
+  const sp = Math.max(0, ship.v); let push = 0;
+  if (sp > 1.5) {
+    const look = 30 + sp * 4;
+    for (const tw of towers) {
+      const dx = tw.grp.position.x + tw.ox - ship.pos.x, dz = tw.grp.position.z + tw.oz - ship.pos.z;
+      const a = dx * fwd.x + dz * fwd.z; if (a <= 0 || a > look + tw.R) continue;
+      const lat = dx * fwd.z - dz * fwd.x, clear = tw.R + 9; // lat > 0: đá ở mạn trái
+      if (Math.abs(lat) > clear) continue;
+      push += (lat >= 0 ? -1 : 1) * (1 - Math.max(0, a - tw.R) / look) * (1 - Math.abs(lat) / clear) * 2.2;
+    }
+  }
+  pilot.avoid += (push - pilot.avoid) * (1 - Math.exp(-dt * 4));
+  const warn = Math.abs(pilot.avoid) > 0.2;
+  steerPad.classList.toggle('warn', warn);
+  if (warn && t - pilot.warnT > 6 && game.started) { pilot.warnT = t; toast('Trợ lái: núi đá phía trước — tự bẻ lái tránh', 'bad'); beep(880, 0.12); setTimeout(() => beep(880, 0.12), 180); }
+  return Math.max(-1, Math.min(1, cmd + pilot.avoid));
+}
+/** Tiếng bíp ngắn (cảnh báo trợ lái). @param {number} f tần số Hz @param {number} dur giây */
+function beep(f, dur) {
+  if (!audio || !soundOn) return;
+  const c = audio.ctx, o = c.createOscillator(), g = c.createGain(), n = c.currentTime;
+  o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(0.05, n); g.gain.exponentialRampToValueAtTime(0.001, n + dur);
+  o.connect(g).connect(c.destination); o.start(n); o.stop(n + dur + 0.02);
+}
+// nút TỰ BÁM + công tắc LÁI CHẠM trong menu
+{
+  const fb = $('bFollow'), tb = $('bTap');
+  tb.classList.toggle('on', pilot.tapOn);
+  tb.onclick = () => { pilot.tapOn = !pilot.tapOn; tb.classList.toggle('on', pilot.tapOn); toast(pilot.tapOn ? 'Lái chạm: chạm lên mặt biển để quay mũi tàu về đó.' : 'Đã tắt lái chạm: vuốt để xoay góc nhìn.', 'info'); };
+  fb.onclick = () => {
+    if (pilot.follow) { pilot.follow = null; pilot.holdHead = null; return; }
+    const p = pickFollow(); if (!p) return;
+    pilot.follow = p; pilot.tapHead = null; pilot.holdHead = null; startAudio(); beep(660, 0.08);
+  };
+  let acc = 0, cand = null;
+  /** Cập nhật nút TỰ BÁM 4 lần/giây: chỉ hiện khi có mục tiêu khoá được hoặc đang bám. */
+  var updateFollowBtn = dt => {
+    acc += dt; if (acc < 0.25) return; acc = 0;
+    cand = game.started && !game.over ? pickFollow() : null;
+    const on = !!pilot.follow, show = on || !!cand;
+    fb.classList.toggle('hide', !show); fb.classList.toggle('on', on);
+    const txt = on ? `ĐANG BÁM<small>${pilot.follow.name}</small>` : `TỰ BÁM<small>${cand ? cand.name : ''}</small>`;
+    if (fb.innerHTML !== txt) fb.innerHTML = txt;
+  };
+}
 
 /** Một khung hình. @param {number} [fixed] bước thời gian cố định (giây) — chỉ cầu nối chơi thử dùng để tua. */
 function frame(fixed) {
@@ -2035,15 +2178,35 @@ function frame(fixed) {
   // --- lái ---
   if (keys.KeyW || keys.ArrowUp) ship.throttle = Math.min(1, ship.throttle + dt * 0.7);
   if (keys.KeyS || keys.ArrowDown) ship.throttle = Math.max(THR_MIN, ship.throttle - dt * 0.7);
-  const steerIn = steerActive ? -steerTouch : ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) - ((keys.KeyD || keys.ArrowRight) ? 1 : 0);
-  ship.rudder += (steerIn - ship.rudder) * (1 - Math.exp(-dt * 5 * CD.me.lai));
+  // Nguồn lái theo thứ tự ưu tiên: núm/phím (người chơi) → lái chạm → tự bám → giữ hướng; cuối cùng cộng lực tránh đá.
+  const kb = ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) - ((keys.KeyD || keys.ArrowRight) ? 1 : 0);
+  let cmd = 0; pilot.auto = false;
+  if (steerActive || kb) { if (kb) pilotCancel(); cmd = steerActive ? -steerTouch : kb; }
+  else if (pilot.tapHead !== null) {
+    cmd = headCtl(pilot.tapHead); pilot.auto = true;
+    if (pilot.tapping === null && Math.abs(angDiff(pilot.tapHead, ship.head)) < 0.03) { pilot.holdHead = pilot.tapHead; pilot.tapHead = null; }
+  } else if (pilot.follow) { const c = followStep(); if (c === null) { pilot.follow = null; pilot.holdHead = null; } else { cmd = c; pilot.auto = true; } }
+  else {
+    if (pilot.holdHead === null && Math.abs(ship.yawRate) < 0.03) pilot.holdHead = ship.head; // nhả lái: đợi tàu thôi quay rồi giữ hướng đó
+    if (pilot.holdHead !== null) cmd = headCtl(pilot.holdHead);
+  }
+  cmd = avoidRocks(cmd, dt);
+  if (Math.abs(pilot.avoid) > 0.06 && !steerActive && !kb) pilot.holdHead = null; // đang né đá: bỏ hướng giữ cũ (không thì ghì ngược), né xong tự giữ hướng mới
+  const lai = CD.me.lai;
+  ship.rudder += (cmd - ship.rudder) * (1 - Math.exp(-dt * 9 * lai)); // bánh lái đáp ứng nhanh (cũ: 5)
   const thrust = ship.throttle >= 0 ? ship.throttle * 2.4 : ship.throttle * 2.0;
   const vmax = VMAX * CD.me.spd; // bản 3: Động cơ tăng áp nâng tốc độ tối đa thật
   const drag = 2.4 * ship.v * Math.abs(ship.v) / (vmax * vmax) + 0.06 * ship.v;
   ship.v += (thrust - drag) * dt;
-  const eff = Math.min(1, Math.abs(ship.v) / 5) * (ship.v < 0 ? -1 : 1);
-  ship.yawRate += (ship.rudder * 0.3 * eff * CD.me.lai - ship.yawRate) * (1 - Math.exp(-dt * 1.8));
+  // tốc độ quay: chậm (≤ 6 m/s) nhạy hơn bản cũ ~40 % (0,42 so với 0,3 rad/s), nhanh (≥ 14 m/s) giảm về 0,26 cho ổn định
+  const spAbs = Math.abs(ship.v), eff = Math.min(1, spAbs / 2.5) * (ship.v < 0 ? -1 : 1);
+  const maxYaw = 0.42 - 0.16 * smooth(6, 14, spAbs);
+  const idle = !steerActive && !kb && !pilot.auto;
+  ship.yawRate += (ship.rudder * maxYaw * eff * lai - ship.yawRate) * (1 - Math.exp(-dt * (idle ? 4.5 : 3)));
   ship.head += ship.yawRate * dt;
+  if (!steerActive) steerKnob.style.left = (50 - Math.max(-1, Math.min(1, ship.rudder)) * 40) + 'px'; // núm hiện bánh lái thật (trợ lái đang bẻ)
+  updateFollowBtn(dt);
+  tapRingT += dt; tapRing.material.opacity = Math.max(0, 0.95 - tapRingT * 0.45); tapRing.scale.setScalar(tapRingS * (1 + tapRingT * 0.35));
   fwd.set(Math.cos(ship.head), 0, -Math.sin(ship.head));
   shipVel.copy(fwd).multiplyScalar(ship.v);
   ship.pos.addScaledVector(fwd, ship.v * dt);
@@ -2194,6 +2357,7 @@ function frame(fixed) {
 
   gameTick(dt, now);
   CD.update(dt, now, t);
+  BN.update(dt, t);
   chotNhan(); // sau khi mọi hệ thống nhãn đã đặt chỗ: chọn ≤ 3 nhãn hiện chữ, còn lại thành chấm
   pMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   smokeMat.uniforms.uScale.value = pMat.uniforms.uScale.value;
@@ -2262,7 +2426,8 @@ window.__g = { game, vessels, ship, cam, choice, applyChoice }; // để kiểm 
 globalThis.__OHMYGAME_PLAYTEST__ = {
   snapshot: () => ({ buoi: choice.t, thoiTiet: choice.w, started: !!game.started, over: !!game.over, caught: game.caught, checked: game.checked, score: game.score,
     speedKn: Math.round(Math.abs(ship.v) * 1.944), pos: [Math.round(ship.pos.x), Math.round(ship.pos.z)], models: MODELS_LOADED.slice(),
-    pixelRatio: renderer.getPixelRatio(), ao: ao.enabled, fps: Math.round(fpsAvg), hc: CD.snap() }),
+    pixelRatio: renderer.getPixelRatio(), ao: ao.enabled, fps: Math.round(fpsAvg), hc: CD.snap(), bn: BN.snap(),
+    lai: { tap: pilot.tapOn, theo: pilot.follow ? pilot.follow.name : '', giu: pilot.holdHead !== null, ne: Math.round(pilot.avoid * 100) / 100, banhLai: Math.round(ship.rudder * 100) / 100 } }),
   /** Tua trò chơi `ms` mili-giây theo bước 1/30 giây (cửa sổ chơi thử không chạy khung hình khi đứng chờ). */
   step: ms => { game.perf.acc = -1e9; for (let k = 0; k < Math.round(ms / 33.3); k++) frame(1 / 30); clock.getDelta(); game.perf.acc = 0; game.perf.n = 0; }, // không tính vào bộ tự hạ chất lượng
 };

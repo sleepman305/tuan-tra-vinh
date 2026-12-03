@@ -42,7 +42,13 @@
   .pad i{position:absolute;width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,#cfd9e8);box-shadow:0 3px 12px rgba(0,0,0,.45),inset 0 -3px 6px rgba(0,0,0,.15);pointer-events:none}
   .pad label{position:absolute;left:0;right:0;top:-19px;text-align:center;font-size:10.5px;font-weight:700;color:var(--mute);letter-spacing:.6px;text-transform:uppercase;pointer-events:none}
   #steer{left:16px;width:150px;height:60px;border-radius:30px}
-  #steer i{top:5px;left:50px}
+  #steer i{top:5px;left:50px;transition:left .14s ease-out} #steer.drag i{transition:none}
+  #steer.warn{box-shadow:0 0 0 2px rgba(255,82,82,.8),0 0 22px rgba(255,59,48,.55)} #steer.warn label{color:#ff8a80}
+  /* Nút TỰ BÁM (03/12/2026): chỉ hiện khi có mục tiêu khoá được; bấm để tàu tự lái tới, chạm bánh lái là thôi */
+  #bFollow{position:fixed;left:176px;bottom:calc(env(safe-area-inset-bottom) + 90px);z-index:4;appearance:none;color:var(--ink);font:800 11px var(--font);letter-spacing:.8px;padding:6px 12px;border-radius:12px;cursor:pointer;text-align:left;line-height:1.15;max-width:150px;touch-action:none}
+  #bFollow small{display:block;font-size:9.5px;font-weight:600;letter-spacing:0;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #bFollow.on{background:rgba(242,183,5,.22);color:var(--gold2);box-shadow:inset 0 0 0 1px rgba(242,183,5,.6),0 0 16px rgba(242,183,5,.25)} #bFollow.on small{color:#ffe7a0}
+  #bFollow.hide{display:none}
   #steer::before{content:"";position:absolute;left:24px;right:24px;top:29px;height:2px;background:linear-gradient(90deg,var(--red),rgba(255,255,255,.25),var(--green));opacity:.6}
   #thr{right:16px;width:60px;height:170px;border-radius:30px}
   #thr i{left:5px}
@@ -58,6 +64,13 @@
   #toasts{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 102px);transform:translateX(-50%);width:min(46vw,500px);display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;z-index:5}
   .toast{background:var(--glass2);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-left:3px solid var(--gold);padding:6px 11px;border-radius:10px;font-size:12px;font-weight:500;line-height:1.4;transition:opacity .6s;animation:tin .3s cubic-bezier(.2,.9,.3,1.2);box-shadow:0 8px 24px rgba(0,0,0,.35)}
   .toast.good{border-left-color:var(--green)} .toast.bad{border-left-color:var(--red)} .toast.info{border-left-color:var(--blue)}
+  /* Huy hiệu thành tích (src/bat-ngo.js): huy chương vàng trượt xuống từ trên, ~3,4 giây */
+  #bnBadge{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 100px);transform:translate(-50%,-30px) scale(.9);opacity:0;z-index:7;pointer-events:none;display:flex;align-items:center;gap:10px;padding:7px 16px 7px 7px;border-radius:999px;background:linear-gradient(120deg,rgba(40,26,4,.94),rgba(12,22,40,.92));border:1px solid rgba(255,213,74,.6);box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 26px rgba(242,183,5,.35);transition:opacity .35s,transform .5s cubic-bezier(.2,.9,.3,1.3);max-width:88vw;box-sizing:border-box}
+  #bnBadge.in{opacity:1;transform:translate(-50%,0) scale(1)}
+  #bnBadge i{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:22px;background:radial-gradient(circle at 40% 35%,#fff3b0,#f2b705 55%,#a06a00);box-shadow:0 0 0 2px #fff0a8,0 0 18px rgba(255,213,74,.7)}
+  #bnBadge em{display:block;font-style:normal;font-size:9.5px;font-weight:900;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold2)}
+  #bnBadge b{display:block;font-size:14px;font-weight:900;line-height:1.2;white-space:nowrap}
+  #bnBadge span{display:block;font-size:11px;font-weight:600;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   @keyframes tin{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
   .mk{position:fixed;left:0;top:0;font-size:11px;font-weight:700;padding:3px 8px;border-radius:7px;background:rgba(6,14,28,.72);border:1px solid rgba(255,255,255,.08);border-left:3px solid var(--gold2);white-space:nowrap;pointer-events:none;text-shadow:0 1px 3px #000;transform-origin:50% 100%}
   /* Nhãn ở xa thu thành chấm màu (src/nhan.js quyết định nhãn nào được hiện chữ) */
@@ -201,6 +214,7 @@
     .obj{font-size:10.5px;padding:4px 10px;top:calc(env(safe-area-inset-top) + 62px);max-width:94vw;overflow:hidden;text-overflow:ellipsis}
     #radar{top:calc(env(safe-area-inset-top) + 96px);width:84px;height:84px;right:8px}
     #act{width:74px;height:74px;left:calc(50% + 26px);bottom:calc(env(safe-area-inset-bottom) + 74px)} #act span{font-size:9.5px;padding:7px}
+    #bnBadge{top:calc(env(safe-area-inset-top) + 232px)}
     #toasts{top:calc(env(safe-area-inset-top) + 58px);width:94vw} .toast{font-size:11px;padding:5px 9px}
     #wxPanel{top:calc(env(safe-area-inset-top) + 152px)}
     .modal h2{font-size:25px} .modal .card{padding:20px 18px 16px}
@@ -211,7 +225,8 @@
     #cdWps{margin-top:5px;gap:3px} #cdWps .wp{font-size:10px;gap:4px} #cdWps .ico{width:17px;height:17px} #cdWps .none{font-size:9.5px}
     #cdFire{right:8px;bottom:calc(env(safe-area-inset-bottom) + 284px);width:70px;height:70px} #cdFire span{font-size:14px}
     #cdMis{right:20px;bottom:calc(env(safe-area-inset-bottom) + 364px);width:46px;height:46px}
-    #cdItems{left:8px;bottom:calc(env(safe-area-inset-bottom) + 166px);gap:8px;flex-direction:column-reverse} #cdItems button{width:38px;height:38px}
+    #bFollow{left:8px;bottom:calc(env(safe-area-inset-bottom) + 158px);max-width:120px;padding:5px 10px}
+    #cdItems{left:8px;bottom:calc(env(safe-area-inset-bottom) + 204px);gap:8px;flex-direction:column-reverse} #cdItems button{width:38px;height:38px}
     #cdBoss{top:calc(env(safe-area-inset-top) + 150px);width:50vw} #cdBoss .bt{font-size:10px;gap:5px} #cdBoss .bt span{display:none} #cdBoss .ico{width:16px;height:16px} #cdBoss .cdbar{height:8px}
     #cdBanner{top:34%} #cdBanner span{font-size:12px} #cdBanner .ico{width:44px;height:44px}
     #vpCard{left:8px;width:calc(100vw - 104px);gap:8px;padding:6px 10px 6px 6px;top:calc(env(safe-area-inset-top) + 142px);bottom:auto} #vpCard .vpi{width:44px;height:44px} #vpCard .vpt i{font-size:9px} #vpCard .vpt b{font-size:14px} #vpCard .vpt span{font-size:11px}
@@ -231,6 +246,7 @@
 <div class="bottom" id="menu">
   <button id="bMenu" class="panel" aria-label="Menu" title="Menu">☰</button>
   <div class="bar panel">
+    <button id="bTap">Lái chạm</button>
     <button id="bCam">Bám đuôi</button>
     <button id="bHorn">Còi</button>
     <button id="bMap">Hải đồ</button>
@@ -241,6 +257,7 @@
   </div>
 </div>
 <div class="pad panel" id="steer"><label>Bánh lái</label><i></i></div>
+<button id="bFollow" class="panel hide">TỰ BÁM<small></small></button>
 <div class="pad panel" id="thr"><label>Ga</label><b></b><i></i></div>
 <div id="act" class="off"><span>Tìm tàu lạ trên radar</span></div>
 <canvas id="radar"></canvas>
