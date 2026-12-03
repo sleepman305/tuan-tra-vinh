@@ -1,6 +1,6 @@
 # Tuần tra vịnh — by SirV
 
-Game 3D chạy trên trình duyệt: lái tàu tuần tra trên vịnh Hạ Long (Quảng Ninh), kiểm tra 7 tàu lạ và đuổi bắt 3 tàu chở hàng lậu giữa đêm giông.
+Game 3D chạy trên trình duyệt: lái tàu tuần tra trên vịnh Hạ Long (Quảng Ninh). Ra khơi tay trắng, vớt thùng hàng trôi để nâng cấp giáp, hoả lực, tốc độ, lái; lắp súng máy, tên lửa, pháo nước; kiểm tra tàu lạ, bắt 3 tàu buôn lậu và đánh chìm tàu mẹ hải tặc Hắc Long. Có cả Hòn Gà Chọi.
 
 **Chơi ngay:** https://sleepman305.github.io/tuan-tra-vinh/
 
@@ -14,6 +14,9 @@ Game 3D chạy trên trình duyệt: lái tàu tuần tra trên vịnh Hạ Long
 | Space (giữ) | Nút vàng giữa màn hình | Kiểm tra / ra lệnh dừng |
 | T | Nút "Thời tiết" | Đổi thời tiết, buổi |
 | B | Nút "Hải đồ" | Mở hải đồ |
+| F (giữ) | Nút BẮN | Bắn mọi súng vào mục tiêu tự ngắm |
+| R | Nút tên lửa | Phóng tên lửa tự dẫn |
+| Z / X / V | Nút đồ dùng | Chữa cháy / Sửa tàu / Màn khói |
 
 Chọn được 5 buổi (bình minh, trưa, chiều, hoàng hôn, đêm) và 4 kiểu thời tiết (quang, mưa, sương, giông).
 

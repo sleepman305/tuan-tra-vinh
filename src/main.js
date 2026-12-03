@@ -20,6 +20,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { toCreasedNormals, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { initHaiChien } from './chien-dau.js';
+import { makeGaChoi } from './hon-ga-choi.js';
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/800.css';
@@ -273,6 +275,8 @@ const cloudMat2 = new THREE.ShaderMaterial({
 });
 const cloudDome = new THREE.Mesh(new THREE.SphereGeometry(4000, 48, 24), cloudMat2);
 cloudDome.frustumCulled = false;
+// vòm mây theo máy quay (tâm trùng camera) nên bị xếp vẽ SAU mọi vật trong suốt → đè lốm đốm lên cột sáng, tia lửa; ép vẽ trước
+cloudDome.renderOrder = -2;
 scene.add(cloudDome);
 
 // ---------- Phản chiếu môi trường ----------
@@ -749,9 +753,10 @@ function sailor(x, z, ry, binoc) {
   const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.13, 0.09, 16), MATP.cap); hat.position.set(0, 1.67, 0); g.add(shadowy(hat));
   const brim = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.015, 0.2), MATP.cap); brim.position.set(0.13, 1.63, 0); g.add(brim);
   if (binoc) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.18), MAT.black); b.position.set(0.17, 1.55, 0); g.add(b); }
-  g.position.set(x, deckY(x) - 0.02, z); g.rotation.y = ry; boat.add(g);
+  g.position.set(x, deckY(x) - 0.02, z); g.rotation.y = ry; boat.add(g); return g;
 }
-sailor(7.4, 0.75, 0.25, true); sailor(6.6, -0.4, -0.12, true); sailor(5.6, 1.0, 0.5, false);
+// bản 3: ba thuỷ thủ này cầm tiểu liên khi vớt được "Súng tiểu liên chiến sĩ" (chien-dau.js)
+const SAILORS = [sailor(7.4, 0.75, 0.25, true), sailor(6.6, -0.4, -0.12, true), sailor(5.6, 1.0, 0.5, false)];
 
 // cờ đỏ sao vàng
 const flagGeo = new THREE.PlaneGeometry(1.5, 1.0, 20, 10);
@@ -1002,11 +1007,11 @@ function karstGeo(type, seed, segA, segY) {
   return { geo: g, spots };
 }
 /**
- * Dạng núi mẫu gồm bản gần (nhiều đa giác + bụi cây) và bản xa (ít đa giác), dùng chung cho nhiều núi.
- * @returns {{hi: THREE.BufferGeometry, lo: THREE.BufferGeometry, trees: THREE.InstancedMesh}}
+ * Dạng núi mẫu gồm 3 mức chi tiết (gần / vừa / xa) + bụi cây, dùng chung cho nhiều núi.
+ * @returns {{hi: THREE.BufferGeometry, mid: THREE.BufferGeometry, lo: THREE.BufferGeometry, trees: THREE.InstancedMesh}}
  */
 function makeKarst(type, seed) {
-  const hi = karstGeo(type, seed, isMobile ? 72 : 144, isMobile ? 44 : 96), lo = karstGeo(type, seed, isMobile ? 36 : 56, isMobile ? 22 : 32);
+  const hi = karstGeo(type, seed, isMobile ? 64 : 112, isMobile ? 40 : 72), mid = karstGeo(type, seed, isMobile ? 40 : 60, isMobile ? 24 : 36), lo = karstGeo(type, seed, isMobile ? 24 : 32, isMobile ? 14 : 18);
   const p = hi.geo.attributes.position, nrm = hi.geo.attributes.normal, spots = hi.spots;
   // bụi cây bám vách: khối tròn dẹt nằm nghiêng theo mặt đá, đậm nhạt khác nhau
   const nT = Math.min(spots.length, isMobile ? 70 : 240), trees = new THREE.InstancedMesh(TREE_GEO, TREE_MAT, Math.max(1, nT));
@@ -1020,22 +1025,26 @@ function makeKarst(type, seed) {
     trees.setMatrixAt(k, M); trees.setColorAt(k, cc.setHex(0x3d6a2a).lerp(new THREE.Color(0x1d3a17), hash3(k, seed, 5.5)).lerp(new THREE.Color(0x6b8a3a), hash3(seed, k, 1.1) * 0.35).multiplyScalar(0.9 + hash3(k, 7, seed) * 0.3));
   }
   trees.count = nT;
-  return { hi: hi.geo, lo: lo.geo, trees };
+  return { hi: hi.geo, mid: mid.geo, lo: lo.geo, trees };
 }
 const KARST = [[0, 1.3], [1, 4.1], [2, 7.7], [3, 9.9], [0, 13.2]].map(([ty, sd]) => makeKarst(ty, sd));
 /**
  * Đặt một núi đá từ dạng mẫu: bán kính r, cao h (m). Dùng chung hình khối + ma trận cây với dạng mẫu.
- * Núi ở xa hơn ~700 m + 6·r tự đổi sang bản ít đa giác (THREE.LOD) để giữ khung hình.
+ * Ba mức chi tiết (THREE.LOD): gần (< 380 m + 4·r) đủ hang, gờ, bụi cây; vừa (< 1300 m) bớt đa giác, vẫn có cây;
+ * xa chỉ còn khối đá. Đo 03/12: để bản gần tới ~1 km thì khung hình tụt còn ~17/giây, chia 3 mức giữ được ~50+.
  */
 function makeTower(seed, r, h) {
   const proto = KARST[Math.floor(hash3(seed, 2.2, 7.1) * KARST.length)];
   const grp = new THREE.Group(), lod = new THREE.LOD();
-  lod.addLevel(new THREE.Mesh(proto.hi, ROCK_MAT), 0);
-  lod.addLevel(new THREE.Mesh(proto.lo, ROCK_MAT), location.search.includes("lod=xa") ? 1 : 700 + 6 * r); // TẠM đo
+  const trees = () => {
+    const tr = new THREE.InstancedMesh(TREE_GEO, TREE_MAT, proto.trees.count);
+    tr.instanceMatrix = proto.trees.instanceMatrix; tr.instanceColor = proto.trees.instanceColor; tr.count = proto.trees.count;
+    tr.computeBoundingSphere(); return tr;
+  };
+  const near = new THREE.Group(); near.add(new THREE.Mesh(proto.hi, ROCK_MAT), trees());
+  const midG = new THREE.Group(); midG.add(new THREE.Mesh(proto.mid, ROCK_MAT), trees());
+  lod.addLevel(near, 0); lod.addLevel(midG, 380 + 4 * r); lod.addLevel(new THREE.Mesh(proto.lo, ROCK_MAT), 1300);
   grp.add(lod);
-  const tr = new THREE.InstancedMesh(TREE_GEO, TREE_MAT, proto.trees.count);
-  tr.instanceMatrix = proto.trees.instanceMatrix; tr.instanceColor = proto.trees.instanceColor; tr.count = proto.trees.count;
-  tr.computeBoundingSphere(); grp.add(tr);
   grp.scale.set(r, h / KARST_H, r);
   grp.userData.model = 'nui-da-' + (KARST.indexOf(proto) % 3 + 1);
   return grp;
@@ -1056,6 +1065,18 @@ for (let i = 0; i < 22; i++) {
   grp.position.set(x, 0, z);
   scene.add(grp); islands.push(grp);
 }
+// ---------- Hòn Gà Chọi (kịch bản bản 3, mục 7): trước bên trái mũi tàu lúc vào game, có va chạm, hiện trên radar/hải đồ ----------
+const GA_CHOI = (() => {
+  const { grp, cols } = makeGaChoi({ ROCK_MAT, TREE_GEO, TREE_MAT, fbm3, hash3, smooth, isMobile });
+  grp.position.set(600, 0, -230);
+  // núi khác lỡ chồng lên chỗ đặt thì ẩn đi + bỏ vùng va chạm
+  for (let i = towers.length - 1; i >= 0; i--) {
+    const tw = towers[i];
+    if (Math.hypot(tw.grp.position.x + tw.ox - 600, tw.grp.position.z + tw.oz + 230) < tw.R + 70) { const m = tw.grp.children.find(c => c.position.x === tw.ox && c.position.z === tw.oz); if (m) m.visible = false; towers.splice(i, 1); }
+  }
+  for (const c of cols) towers.push({ grp, ...c });
+  scene.add(grp); islands.push(grp); return grp;
+})();
 
 // ---------- Phao luồng (IALA vùng A: đỏ trụ bên trái, xanh nón bên phải khi đi vào luồng) ----------
 const buoys = [];
@@ -1493,18 +1514,19 @@ function inspect(s) {
   if (s.lau) {
     s.res = 'giu'; game.caught++; game.score += 300;
     toast(`Kiểm tra tàu ${s.name}: phát hiện ${s.cargo}. Tạm giữ tàu, lập biên bản!`, 'good');
-    if (game.caught >= GOAL) win();
+    // bản 3: bắt đủ 3 tàu lậu không thắng ngay — mở trận cuối với tàu mẹ Hắc Long (chien-dau.js)
   } else {
     s.res = 'ok'; game.score += 60;
     toast(`Tàu ${s.name}: giấy tờ đầy đủ, hải sản đúng khai báo. Cho tàu đi tiếp.`, 'info');
   }
 }
-function win() {
+/** Thắng chuyến tuần tra (bản 3: khi tàu mẹ Hắc Long chìm). @param {string} [msg] dòng thông báo. */
+function win(msg) {
   game.over = true; game.tEnd = performance.now() / 1000; game.mood = 'sang'; game.act = false;
   // thắng: trời quang; nếu đang đêm/hoàng hôn thì chuyển sang bình minh
   choice.w = 'quang'; if (choice.t === 'dem' || choice.t === 'hoanghon') choice.t = 'binhminh';
   applyChoice(16);
-  toast('Đã bắt giữ đủ 3 tàu buôn lậu. Mây tan, trời quang dần trên vịnh…', 'good');
+  toast(msg || 'Đã bắt giữ đủ 3 tàu buôn lậu. Mây tan, trời quang dần trên vịnh…', 'good');
   setTimeout(showEnd, 8000);
 }
 const fmtT = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -1517,6 +1539,7 @@ function showEnd() {
       <div class="stat"><i>Tàu đã kiểm tra</i><b>${game.checked}/${NV}</b></div>
       <div class="stat"><i>Điểm nghiệp vụ</i><b>${game.score}</b></div>
       <div class="stat"><i>Thưởng thời gian</i><b>+${bonus}</b></div>
+      ${CD.endStats()}
       <div class="stat total"><i>Tổng điểm</i><b>${total} điểm</b></div>
     </div>`;
   $('end').hidden = false;
@@ -1611,6 +1634,7 @@ function drawRadar() {
     c.fillStyle = ST[stKey(s)][1]; c.shadowColor = c.fillStyle; c.shadowBlur = 6; c.beginPath(); c.arc(x, y, s === game.focus ? 4 : 3, 0, 7); c.fill(); c.shadowBlur = 0;
     if (s === game.focus) { c.strokeStyle = c.fillStyle; c.globalAlpha = 0.8; c.beginPath(); c.arc(x, y, 7 + Math.sin(t * 5) * 1.5, 0, 7); c.stroke(); }
   }
+  c.globalAlpha = 1; CD.radar(c, P, R, k);
   c.globalAlpha = 1; c.restore();
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(R, R - 6); c.lineTo(R - 4, R + 5); c.lineTo(R + 4, R + 5); c.fill();
   c.strokeStyle = 'rgba(95,224,200,.5)'; c.lineWidth = 1.5; c.beginPath(); c.arc(R, R, R - 1, 0, 7); c.stroke();
@@ -1638,6 +1662,7 @@ function drawMap() {
     c.fillStyle = col; c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill();
     c.fillText(s.known ? `${s.name} · ${st}` : st, x, y - 9);
   }
+  CD.map(c, P);
   const [sx, sy] = P(ship.pos.x, ship.pos.z), fx = Math.cos(ship.head), fz = -Math.sin(ship.head);
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(sx + fx * 11, sy + fz * 11); c.lineTo(sx - fx * 7 - fz * 6, sy - fz * 7 + fx * 6); c.lineTo(sx - fx * 7 + fz * 6, sy - fz * 7 - fx * 6); c.fill();
   c.fillStyle = 'rgba(255,255,255,.85)'; c.font = '700 14px -apple-system,Segoe UI,Roboto,Arial'; c.fillText('B', W - 30, 90); c.fillText('▲', W - 30, 74);
@@ -1686,7 +1711,7 @@ function gameTick(dt, now) {
   if (!mapEl.hidden) drawMap();
   if (game.started) {
     const el = (game.over ? game.tEnd : now) - game.t0;
-    const s = `Bắt giữ tàu lậu <b>${game.caught}/${GOAL}</b> · Đã kiểm tra ${game.checked}/${NV} · ${fmtT(el)} · ${game.score} điểm`;
+    const s = `Bắt giữ tàu lậu <b>${game.caught}/${GOAL}</b> · Đã kiểm tra ${game.checked}/${NV} · ${fmtT(el)} · ${game.score} điểm` + CD.obj();
     if (objEl.innerHTML !== s) objEl.innerHTML = s;
   }
   // máy yếu: tắt bóng khe trước, rồi hạ dần độ phân giải
@@ -1712,7 +1737,7 @@ for (const ev of ['pointerup', 'pointercancel']) actEl.addEventListener(ev, () =
 mapEl.addEventListener('pointerdown', toggleMap);
 $('bMap').onclick = toggleMap;
 $('bAgain').onclick = () => location.reload();
-$('bMore').onclick = () => ($('end').hidden = true);
+$('bMore').onclick = () => { $('end').hidden = true; CD.endless(); };
 
 // ---------- Hậu kỳ ----------
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
@@ -1724,7 +1749,7 @@ ao.blendIntensity = 1;
 {
   const hideList = [ocean, cloudDome, sky, stars, particles, smoke, beam, rain, veil];
   const orig = ao.render.bind(ao);
-  ao.render = (...a) => { const v = hideList.map(o => o.visible); hideList.forEach(o => (o.visible = false)); orig(...a); hideList.forEach((o, i) => (o.visible = v[i])); };
+  ao.render = (...a) => { const L = hideList.concat(CD.aoHide()), v = L.map(o => o.visible); L.forEach(o => (o.visible = false)); orig(...a); L.forEach((o, i) => (o.visible = v[i])); };
 }
 ao.enabled = !isMobile;
 composer.addPass(ao);
@@ -1941,12 +1966,13 @@ const thrY = v => THR_TOP + (1 - (v - THR_MIN) / (1 - THR_MIN)) * (THR_BOT - THR
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { cam.dist = Math.max(12, Math.min(140, cam.dist * (1 + e.deltaY * 0.001))); }, { passive: true });
 }
-$('go').onclick = () => { startAudio(); $('wxSlot').appendChild($('wxBox')); game.started = true; game.t0 = performance.now() / 1000;
-  setTimeout(() => toast('Trung tâm chỉ huy: radar phát hiện 7 tàu lạ trong vịnh. Nguồn tin báo có tàu chở hàng lậu lợi dụng đêm giông. Kiểm tra từng tàu!', 'info'), 700); const s = $('start'); s.style.transition = 'opacity .5s'; s.style.opacity = 0; setTimeout(() => s.remove(), 500); };
+$('go').onclick = () => { startAudio(); $('wxSlot').appendChild($('wxBox')); game.started = true; game.t0 = performance.now() / 1000; CD.start();
+  setTimeout(() => toast('Trung tâm chỉ huy: hải tặc Hắc Long vừa đánh chìm một tàu hàng, thùng hàng trôi khắp vịnh. Vớt thùng phía trước để trang bị, rồi kiểm tra 7 tàu lạ!', 'info'), 700); const s = $('start'); s.style.transition = 'opacity .5s'; s.style.opacity = 0; setTimeout(() => s.remove(), 500); };
 
 applyState(); updateEnv();
 // Tham số URL dùng khi kiểm thử: ?tt=quang|mua|suong|giong &buoi=dem|binhminh|trua|chieu|hoanghon &vao=1 (tự bấm Bắt đầu)
 const QS = new URLSearchParams(location.search);
+const NHIN_HT = QS.get('nhin') === 'haitac';   // tham số chơi thử: máy quay nhìn từ sau lưng hải tặc
 if (WX[QS.get('tt')]) choice.w = QS.get('tt');
 if (TEN_BUOI[QS.get('buoi')]) choice.t = QS.get('buoi');
 if (QS.has('tt') || QS.has('buoi')) { applyChoice(0.01); game.storm = game.stormTo; }
@@ -1954,6 +1980,8 @@ if (QS.has('tt') || QS.has('buoi')) { applyChoice(0.01); game.storm = game.storm
 if (QS.has('gan') && vessels[+QS.get('gan')]) {
   const v = vessels[+QS.get('gan')]; ship.pos.set(v.pos.x - 38, 0, v.pos.z + 22); ship.head = Math.atan2(-(v.pos.z - ship.pos.z), v.pos.x - ship.pos.x); ship.v = 2; ship.throttle = 0.1;
 }
+// ?gachoi=1 — chỉ để chụp ảnh kiểm thử: đặt tàu đứng ngắm Hòn Gà Chọi
+if (QS.get('gachoi') === '1') { ship.pos.set(395, 0, -95); ship.head = Math.atan2(-(GA_CHOI.position.z - ship.pos.z), GA_CHOI.position.x - ship.pos.x); ship.v = 0; ship.throttle = 0; }
 
 // ---------- Vòng lặp ----------
 const clock = new THREE.Clock();
@@ -1967,8 +1995,16 @@ const gaugeEl = $('gauge');
 /** Độ cao sóng tại điểm (lx, lz) theo khung tàu. */
 const waveLocal = (lx, lz) => { const c = Math.cos(ship.head), s = Math.sin(ship.head); return waveH(ship.pos.x + lx * c + lz * s, ship.pos.z - lx * s + lz * c, t, S.amp); };
 
-function frame() {
-  const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.05); t += dt;
+// ---------- Hải chiến Hắc Long (bản 3) — toàn bộ phần mới nằm trong chien-dau.js ----------
+const CD = initHaiChien({
+  scene, camera, renderer, boat, ship, fwd, shipVel, game, vessels, towers, cam, keys, isMobile, QS,
+  waveH: (x, z) => waveH(x, z, t, S.amp), emitW, toast, vesselHull, shadowy, deckY, sailors: SAILORS,
+  getAudio: () => audio, soundOn: () => soundOn, win, gaChoi: GA_CHOI,
+});
+
+/** Một khung hình. @param {number} [fixed] bước thời gian cố định (giây) — chỉ cầu nối chơi thử dùng để tua. */
+function frame(fixed) {
+  const rawDt = fixed || clock.getDelta(), dt = Math.min(rawDt, 0.05); t += dt;
   fpsAvg += (1 / Math.max(rawDt, 1e-3) - fpsAvg) * 0.05;
   const now = performance.now() / 1000;
 
@@ -1986,12 +2022,13 @@ function frame() {
   if (keys.KeyW || keys.ArrowUp) ship.throttle = Math.min(1, ship.throttle + dt * 0.7);
   if (keys.KeyS || keys.ArrowDown) ship.throttle = Math.max(THR_MIN, ship.throttle - dt * 0.7);
   const steerIn = steerActive ? -steerTouch : ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) - ((keys.KeyD || keys.ArrowRight) ? 1 : 0);
-  ship.rudder += (steerIn - ship.rudder) * (1 - Math.exp(-dt * 5));
+  ship.rudder += (steerIn - ship.rudder) * (1 - Math.exp(-dt * 5 * CD.me.lai));
   const thrust = ship.throttle >= 0 ? ship.throttle * 2.4 : ship.throttle * 2.0;
-  const drag = 2.4 * ship.v * Math.abs(ship.v) / (VMAX * VMAX) + 0.06 * ship.v;
+  const vmax = VMAX * CD.me.spd; // bản 3: Động cơ tăng áp nâng tốc độ tối đa thật
+  const drag = 2.4 * ship.v * Math.abs(ship.v) / (vmax * vmax) + 0.06 * ship.v;
   ship.v += (thrust - drag) * dt;
   const eff = Math.min(1, Math.abs(ship.v) / 5) * (ship.v < 0 ? -1 : 1);
-  ship.yawRate += (ship.rudder * 0.3 * eff - ship.yawRate) * (1 - Math.exp(-dt * 1.8));
+  ship.yawRate += (ship.rudder * 0.3 * eff * CD.me.lai - ship.yawRate) * (1 - Math.exp(-dt * 1.8));
   ship.head += ship.yawRate * dt;
   fwd.set(Math.cos(ship.head), 0, -Math.sin(ship.head));
   shipVel.copy(fwd).multiplyScalar(ship.v);
@@ -2100,6 +2137,18 @@ function frame() {
     const dragging = now - cam.lastDrag < 0.15;
     camera.position.lerp(camDesired, 1 - Math.exp(-dt * (dragging ? 14 : 4)));
     camera.lookAt(camTarget);
+    // ?nhin=haitac — chỉ để chơi thử/chụp ảnh: máy quay bám sau lưng hải tặc gần nhất (≤ 300 m), nhìn về phía tàu ta
+    if (NHIN_HT) {
+      const key = f => f.d - (f.type === 'me' ? 1000 : 0);   // có tàu mẹ thì ưu tiên tàu mẹ
+      let f0 = null; for (const f of CD.foes) if (!f.dead && f.d < 400 && (!f0 || key(f) < key(f0))) f0 = f;
+      if (f0) {
+        _v.set(f0.pos.x - ship.pos.x, 0, f0.pos.z - ship.pos.z).normalize();
+        const sd = f0.type === 'me' ? 2.4 : f0.type === 'vutrang' ? 1.5 : 1;   // lùi xa theo cỡ tàu
+        // đứng chếch trước mũi hải tặc (phía tàu ta) để thấy mũi sơn đầu lâu đang lao tới
+        camera.position.set(f0.pos.x + (-_v.x * 15 + _v.z * 9) * sd, 3.5 * sd, f0.pos.z + (-_v.z * 15 - _v.x * 9) * sd);
+        camera.lookAt(f0.pos.x, 1.6 * sd, f0.pos.z);
+      }
+    }
   }
 
   // --- các vật theo tàu/máy quay ---
@@ -2130,6 +2179,7 @@ function frame() {
   }
 
   gameTick(dt, now);
+  CD.update(dt, now, t);
   pMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   smokeMat.uniforms.uScale.value = pMat.uniforms.uScale.value;
   grade.uniforms.uTime.value = t % 10;
@@ -2145,7 +2195,7 @@ function frame() {
   camera.quaternion.copy(q0);
   if (first) { first = false; $('go').disabled = false; $('go').textContent = 'Bắt đầu lái'; if (QS.get('vao') === '1') $('go').onclick();
     if (QS.get('ket') === '1') { game.tEnd = game.t0 + 386; game.score = 650; game.checked = 7; game.caught = 3; showEnd(); } } // ket=1: chỉ để chụp màn kết quả khi kiểm thử
-  requestAnimationFrame(frame);
+  if (!fixed) requestAnimationFrame(() => frame());
 }
 // ---------- Mô hình 3D thật (GLB) thay cho khối dựng bằng mã — nạp nếu có ----------
 /**
@@ -2197,7 +2247,9 @@ window.__g = { game, vessels, ship, cam, choice, applyChoice }; // để kiểm 
 globalThis.__OHMYGAME_PLAYTEST__ = {
   snapshot: () => ({ buoi: choice.t, thoiTiet: choice.w, started: !!game.started, over: !!game.over, caught: game.caught, checked: game.checked, score: game.score,
     speedKn: Math.round(Math.abs(ship.v) * 1.944), pos: [Math.round(ship.pos.x), Math.round(ship.pos.z)], models: MODELS_LOADED.slice(),
-    pixelRatio: renderer.getPixelRatio(), ao: ao.enabled, fps: Math.round(fpsAvg) }),
+    pixelRatio: renderer.getPixelRatio(), ao: ao.enabled, fps: Math.round(fpsAvg), hc: CD.snap() }),
+  /** Tua trò chơi `ms` mili-giây theo bước 1/30 giây (cửa sổ chơi thử không chạy khung hình khi đứng chờ). */
+  step: ms => { game.perf.acc = -1e9; for (let k = 0; k < Math.round(ms / 33.3); k++) frame(1 / 30); clock.getDelta(); game.perf.acc = 0; game.perf.n = 0; }, // không tính vào bộ tự hạ chất lượng
 };
 frame();
 
