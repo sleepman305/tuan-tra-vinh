@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Tuần tra vịnh — Tàu Hải quan — by SirV</title>
+<title>Tuần tra vịnh: Hải chiến Hắc Long — by SirV</title>
 <style>
   /* Bảng màu "trực ban đêm trên biển": xanh hải quân sâu, vàng Hải quan, xanh ngọc thiết bị dẫn đường */
   :root{
@@ -87,20 +87,114 @@
   #wxPanel[hidden]{display:none}
   #wxClose{appearance:none;width:100%;border:0;border-radius:11px;padding:10px;font-weight:900;background:linear-gradient(180deg,#ffd54a,#f2b705);color:#1a1300;cursor:pointer}
   #err{position:fixed;left:10px;right:10px;top:110px;color:#ffb4b4;font-size:12px;white-space:pre-wrap;z-index:20}
+  /* ---------- Bản 3: Hải chiến Hắc Long (chien-dau.js, vat-pham.js, hieu-ung.js) ---------- */
+  .ico{display:block;background:#0b1830 center/cover no-repeat;border-radius:50%}
+  #cdHud{position:fixed;left:14px;top:calc(env(safe-area-inset-top) + 84px);width:236px;padding:10px 12px;border-radius:16px;z-index:3;pointer-events:none;box-sizing:border-box;opacity:0;transform:translateX(-12px);transition:opacity .5s,transform .5s}
+  #cdHud.on{opacity:1;transform:none}
+  .cdh1{display:flex;align-items:baseline;gap:8px}
+  .cdh1 em{font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--mute)}
+  .cdh1 b{font-size:15px;font-weight:900;font-variant-numeric:tabular-nums}
+  #cdBurn{margin-left:auto;font-style:normal;font-size:10px;font-weight:900;letter-spacing:.8px;color:#1a0b00;background:linear-gradient(180deg,#ffc24a,#ff7a1a);padding:2px 7px;border-radius:6px;animation:cdPulse .5s infinite alternate}
+  .cdbar{position:relative;height:10px;border-radius:6px;background:rgba(0,0,0,.45);overflow:hidden;margin:6px 0 9px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+  .cdbar s,.cdbar u{position:absolute;left:0;top:0;bottom:0;width:100%;border-radius:6px;text-decoration:none}
+  .cdbar s{background:rgba(255,255,255,.55)}
+  .cdbar u{background:linear-gradient(90deg,#2fbf71,#7ee08a);box-shadow:0 0 10px rgba(80,220,140,.45)}
+  .cdst{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+  .cdst span{display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.05);border-radius:9px;padding:3px 4px}
+  .cdst .ico{width:20px;height:20px;flex:none}
+  .cdst b{font-size:10.5px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+  #cdWps{margin-top:8px;display:flex;flex-direction:column;gap:4px}
+  #cdWps .wp{display:flex;align-items:center;gap:7px;font-size:11.5px}
+  #cdWps .ico{width:24px;height:24px;flex:none;box-shadow:0 0 0 1.5px rgba(242,183,5,.5)}
+  #cdWps .wp b{font-weight:800;white-space:nowrap}
+  #cdWps .wp em{font-style:normal;font-size:9.5px;font-weight:900;color:#1a1300;background:var(--gold);border-radius:5px;padding:0 5px}
+  #cdWps .wp span{margin-left:auto;font-weight:700;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap} #cdWps .wp span.out{color:var(--red)}
+  #cdWps .none{margin:0;font-size:11px;color:var(--mute);font-weight:600;line-height:1.4}
+  #cdFire{position:fixed;right:92px;bottom:calc(env(safe-area-inset-bottom) + 78px);width:86px;height:86px;border-radius:50%;z-index:4;touch-action:none;cursor:pointer;display:none;place-items:center;background:radial-gradient(circle at 50% 35%,#ff6a5a,#c4161c 62%,#7a0a0e);box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 0 3px rgba(255,255,255,.12),inset 0 2px 0 rgba(255,255,255,.35);transition:transform .08s,filter .2s}
+  #cdFire.on{display:grid} #cdFire span{font-size:17px;font-weight:900;letter-spacing:1.5px;text-shadow:0 2px 6px rgba(0,0,0,.45);pointer-events:none}
+  #cdFire em{position:absolute;bottom:9px;font-style:normal;font-size:9.5px;font-weight:800;opacity:.7;pointer-events:none}
+  #cdFire:not(.ready){filter:saturate(.35) brightness(.75)} #cdFire.ready{animation:cdReady 1.2s infinite} #cdFire.down{transform:scale(.93)}
+  #cdMis{position:fixed;right:104px;bottom:calc(env(safe-area-inset-bottom) + 180px);width:62px;height:62px;border-radius:50%;z-index:4;cursor:pointer;display:none;touch-action:none;background:#0b1830;box-shadow:0 6px 18px rgba(0,0,0,.5),0 0 0 2px rgba(255,154,60,.75)}
+  #cdMis.on{display:block} #cdMis .ico{position:absolute;inset:3px;pointer-events:none}
+  #cdMis b,#cdItems b{position:absolute;right:-4px;top:-4px;min-width:20px;height:20px;border-radius:10px;background:var(--gold);color:#1a1300;font-size:11px;font-weight:900;display:grid;place-items:center;padding:0 4px;box-sizing:border-box;pointer-events:none}
+  #cdMis em,#cdItems em{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);font-style:normal;font-size:9px;font-weight:900;background:rgba(8,20,40,.92);border:1px solid var(--line2);border-radius:5px;padding:0 4px;color:var(--mute);pointer-events:none}
+  #cdItems{position:fixed;left:16px;bottom:calc(env(safe-area-inset-bottom) + 168px);display:none;gap:10px;z-index:4}
+  #cdItems.on{display:flex}
+  #cdItems button{position:relative;appearance:none;border:0;padding:0;width:54px;height:54px;border-radius:50%;background:#0b1830;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.45),0 0 0 2px rgba(160,200,255,.35);touch-action:none}
+  #cdItems button .ico{position:absolute;inset:3px;pointer-events:none}
+  #cdItems button.none .ico{filter:grayscale(1) brightness(.55)} #cdItems button.none b{background:#5a6270;color:#fff}
+  #cdItems button.blink{animation:cdBlink .45s infinite alternate}
+  #cdBanner{position:fixed;left:0;right:0;top:30%;z-index:6;pointer-events:none;text-align:center;opacity:0;padding:18px 0 20px;background:linear-gradient(90deg,transparent,rgba(4,10,22,.8) 22%,rgba(4,10,22,.8) 78%,transparent)}
+  #cdBanner::before,#cdBanner::after{content:"";position:absolute;left:18%;right:18%;height:1.5px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+  #cdBanner::before{top:0} #cdBanner::after{bottom:0}
+  #cdBanner em{display:block;font-style:normal;font-size:12px;font-weight:900;letter-spacing:6px;color:var(--gold2)}
+  #cdBanner b{display:block;font-size:clamp(28px,5.4vw,54px);font-weight:900;letter-spacing:.5px;line-height:1.15;text-shadow:0 4px 24px rgba(0,0,0,.6)}
+  #cdBanner span{display:block;font-size:13.5px;font-weight:600;color:rgba(232,240,255,.88);margin-top:4px;padding:0 16px}
+  #cdBanner .ico{display:none;width:58px;height:58px;margin:0 auto 6px;box-shadow:0 0 0 2px #ff3b30,0 0 24px rgba(255,59,48,.6)}
+  #cdBanner.pir .ico{display:block} #cdBanner.pir em{color:#ff6a5a} #cdBanner.pir::before,#cdBanner.pir::after{background:linear-gradient(90deg,transparent,#ff3b30,transparent)}
+  #cdBanner.in{animation:cdBan 4.6s cubic-bezier(.2,.8,.2,1) forwards}
+  #cdVig i{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0}
+  #cdVig .r{box-shadow:inset 0 0 120px 30px rgba(255,30,20,.75)}
+  #cdVig .o{box-shadow:inset 0 0 140px 40px rgba(255,120,20,.6)}
+  #cdVig .w{box-shadow:inset 0 0 90px 20px rgba(200,230,255,.5)}
+  #cdBoss{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 104px);transform:translateX(-50%);width:min(64vw,560px);z-index:3;pointer-events:none}
+  #cdBoss[hidden]{display:none}
+  #cdBoss .bt{display:flex;align-items:center;gap:8px;justify-content:center;font-size:13px}
+  #cdBoss .bt b{font-weight:900;letter-spacing:2px;color:#ff6a5a;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+  #cdBoss .bt span{font-size:11px;font-weight:700;color:var(--mute);font-variant-numeric:tabular-nums}
+  #cdBoss .ico{width:26px;height:26px;box-shadow:0 0 0 1.5px #ff3b30}
+  #cdBoss .cdbar{height:12px;margin:5px 0 0;border:1px solid rgba(255,59,48,.5)} #cdBoss .cdbar u{background:linear-gradient(90deg,#b3121b,#ff3b30);box-shadow:0 0 14px rgba(255,59,48,.6)}
+  #cdAim{position:fixed;left:0;top:0;width:60px;height:60px;pointer-events:none;z-index:2;display:none}
+  #cdAim i{position:absolute;width:26%;height:26%;border:2.5px solid #ff3b30;filter:drop-shadow(0 0 4px rgba(255,40,30,.8))}
+  #cdAim i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0} #cdAim i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
+  #cdAim i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0} #cdAim i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
+  #cdAim b{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:4px;font-size:10.5px;font-weight:800;color:#ff8a80;white-space:nowrap;text-shadow:0 1px 3px #000}
+  #cdAim.fire i{border-color:#ffd54a}
+  .mk.foe{border-left-color:#ff3b30;display:flex;align-items:center;gap:5px;flex-wrap:wrap;width:max-content;max-width:230px;padding:3px 8px 5px 4px}
+  .mk.foe .ico{width:16px;height:16px}
+  .mk.foe .hpb{flex-basis:100%;height:4px;border-radius:3px;background:rgba(0,0,0,.5);overflow:hidden}
+  .mk.foe .hpb u{display:block;height:100%;background:linear-gradient(90deg,#c4161c,#ff5a4a)}
+  .mk.foe.hit{background:rgba(120,10,10,.8)} .mk.foe.boss{font-size:12px}
+  .mk.vpk{font-weight:800}
+  #dmgLayer{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+  .dmg{position:absolute;left:0;top:0;font-size:17px;font-weight:900;color:#fff;-webkit-text-stroke:1px rgba(0,0,0,.55);text-shadow:0 2px 6px rgba(0,0,0,.7);white-space:nowrap}
+  .dmg.crit{font-size:24px;color:#ffd54a} .dmg.me{color:#ff6a5a;font-size:18px} .dmg.heal{color:#5ff0a0;font-size:20px}
+  #vpCard{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 196px);transform:translate(-50%,30px) scale(.9);opacity:0;z-index:6;pointer-events:none;display:flex;align-items:center;gap:14px;padding:12px 18px 12px 12px;border-radius:18px;background:linear-gradient(120deg,rgba(8,20,40,.93),rgba(12,30,60,.9));border:1px solid var(--rc,#c9d3e0);box-shadow:0 18px 48px rgba(0,0,0,.55),0 0 34px -6px var(--rc,#c9d3e0);transition:opacity .35s,transform .45s cubic-bezier(.2,.9,.3,1.25);min-width:260px;max-width:min(92vw,420px);box-sizing:border-box}
+  #vpCard.in{opacity:1;transform:translate(-50%,0) scale(1)}
+  #vpCard .vpi{width:74px;height:74px;flex:none;border-radius:50%;background:#0b1830 center/cover no-repeat;box-shadow:0 0 0 3px var(--rc,#c9d3e0),0 0 26px var(--rc,#c9d3e0)}
+  #vpCard .vpt i{display:block;font-style:normal;font-size:10.5px;font-weight:900;letter-spacing:1.4px;text-transform:uppercase;color:var(--rc,#c9d3e0)}
+  #vpCard .vpt b{display:block;font-size:19px;font-weight:900;line-height:1.2;margin:2px 0}
+  #vpCard .vpt span{display:block;font-size:13px;font-weight:700;color:#bfffd8}
+  .modal .sub2{font-size:12.5px;font-weight:900;letter-spacing:3px;text-transform:uppercase;color:#ff6a5a;margin:-6px 0 8px}
+  @keyframes cdBan{0%{opacity:0;transform:scaleX(.6)}10%{opacity:1;transform:none}82%{opacity:1}100%{opacity:0;transform:translateY(-12px)}}
+  @keyframes cdPulse{to{filter:brightness(1.35)}}
+  @keyframes cdReady{50%{box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 0 3px rgba(255,90,74,.6),0 0 26px rgba(255,59,48,.6),inset 0 2px 0 rgba(255,255,255,.35)}}
+  @keyframes cdBlink{to{box-shadow:0 0 0 3px #ff9a3c,0 0 22px #ff7a1a}}
   @media (max-width: 700px){
     .top{padding:calc(env(safe-area-inset-top) + 8px) 10px 26px}
     .top h1{font-size:16px} .crest{width:28px;height:28px} .crest::after{inset:6px}
     .top p{font-size:10.5px;max-width:44vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .hud{padding:6px 10px 6px 6px;gap:7px} .gauge{width:46px;height:46px} .gauge b{font-size:17px} .hud span{font-size:10.5px;white-space:nowrap} .hud em{font-size:9.5px}
+    .hud{padding:6px 10px 6px 6px;gap:7px} .gauge{width:46px;height:46px} .gauge b{font-size:17px} .hud span{font-size:10.5px;white-space:normal;max-width:92px;line-height:1.3} .hud em{font-size:9.5px}
     .bottom{top:calc(env(safe-area-inset-top) + 108px);bottom:auto;padding:0 8px} .bar button{font-size:11.5px;padding:6px 8px}
     .obj{font-size:10.5px;padding:5px 10px;top:calc(env(safe-area-inset-top) + 64px);max-width:94vw;overflow:hidden;text-overflow:ellipsis}
     #radar{top:calc(env(safe-area-inset-top) + 152px);width:106px;height:106px;right:10px}
     #act{width:90px;height:90px;left:calc(50% + 26px);bottom:calc(env(safe-area-inset-bottom) + 72px)} #act span{font-size:10.5px}
     #bAO,#bPost{display:none} #wxPanel{top:calc(env(safe-area-inset-top) + 152px)}
     .modal h2{font-size:25px} .modal .card{padding:20px 18px 16px}
+    #cdHud{left:8px;top:calc(env(safe-area-inset-top) + 152px);width:132px;padding:7px 8px;border-radius:12px}
+    .cdh1{gap:5px} .cdh1 em{font-size:8.5px;letter-spacing:.5px} .cdh1 b{font-size:12px} #cdBurn{font-size:8px;padding:1px 4px}
+    .cdbar{height:7px;margin:4px 0 6px} .cdst{grid-template-columns:1fr 1fr;gap:3px} .cdst span{padding:2px 3px} .cdst .ico{width:15px;height:15px} .cdst b{font-size:9.5px}
+    #cdWps{margin-top:5px;gap:3px} #cdWps .wp{font-size:9.5px;gap:4px} #cdWps .ico{width:17px;height:17px} #cdWps .wp b{display:none} #cdWps .none{font-size:9.5px}
+    #cdFire{right:12px;bottom:calc(env(safe-area-inset-bottom) + 284px);width:74px;height:74px} #cdFire span{font-size:15px}
+    #cdMis{right:94px;bottom:calc(env(safe-area-inset-bottom) + 294px);width:52px;height:52px}
+    #cdItems{left:12px;bottom:calc(env(safe-area-inset-bottom) + 160px);gap:8px} #cdItems button{width:46px;height:46px}
+    #cdBoss{top:auto;bottom:calc(env(safe-area-inset-bottom) + 216px);width:52vw} #cdBoss .bt{font-size:10.5px;gap:5px} #cdBoss .bt span{display:none} #cdBoss .ico{width:18px;height:18px}
+    #cdBanner{top:34%} #cdBanner span{font-size:12px} #cdBanner .ico{width:44px;height:44px}
+    #vpCard{min-width:0;width:88vw;gap:10px;padding:10px 12px 10px 10px} #vpCard .vpi{width:58px;height:58px} #vpCard .vpt b{font-size:16px} #vpCard .vpt span{font-size:12px}
+    .mk.foe{max-width:170px;font-size:10px}
   }
 </style>
-  <script type="module" crossorigin src="./assets/index-DVBaEfnK.js"></script>
+  <script type="module" crossorigin src="./assets/index-DvT8F0kW.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-B3gpVRUl.css">
 </head>
 <body>
@@ -134,7 +228,7 @@
 <div class="foot">© by SirV</div>
 <div id="end" class="modal" hidden><div class="card">
   <div class="kicker">Báo cáo chuyến tuần tra</div>
-  <h2>Hoàn thành chuyến tuần tra <small>by SirV</small></h2>
+  <h2>Hoàn thành <span style="white-space:nowrap">chuyến tuần tra</span> <small>by SirV</small></h2>
   <div id="endBody"></div>
   <button id="bMore">Lái tiếp</button>
   <button id="bAgain" class="ghost">Chơi lại</button>
@@ -142,10 +236,12 @@
 <div id="start" class="modal"><div class="card">
   <div class="kicker">Tàu HQ 14-01-09 · Vịnh Hạ Long, Quảng Ninh</div>
   <h2>Tuần tra vịnh <small>by SirV</small></h2>
-  <p>Nguồn tin báo có tàu chở hàng lậu lợi dụng thời tiết xấu để luồn qua các đảo trong vịnh. Radar tàu HQ 14-01-09 phát hiện <b>7 tàu lạ</b>, trong đó có <b>3 tàu buôn lậu</b>.</p>
-  <p><b>Kiểm tra:</b> áp sát dưới 40 m, giảm tốc dưới 7 hải lý/giờ, <b>giữ nút vàng</b> (hoặc phím Space) tới khi đầy vòng.</p>
-  <p><b>Tàu bỏ chạy:</b> đuổi tới dưới 75 m, giữ nút để phát lệnh dừng (loa, còi hú, đèn xanh đỏ). Tàu dừng máy rồi mới kiểm tra được. Coi chừng có tàu giả vờ hợp tác.</p>
-  <p><b>Lái:</b> điện thoại kéo núm trái để bẻ lái, cần phải để tăng ga. Máy tính dùng W/S ga, A/D lái, C đổi góc máy, B hải đồ, T thời tiết, H còi, M tắt tiếng.</p>
+  <div class="sub2">Hải chiến Hắc Long</div>
+  <p>Đêm giông, tàu HQ 14-01-09 nhận lệnh ra khơi gấp, trên tàu chỉ có loa và còi. Băng hải tặc <b>Hắc Long</b> vừa cướp rồi đánh chìm một tàu hàng giữa vịnh; thùng hàng, vũ khí, đồ cứu hộ trôi khắp nơi.</p>
+  <p><b>Vớt thùng có cột sáng</b> để nâng cấp tàu: giáp, hoả lực, tốc độ, lái, súng, tên lửa, bình chữa cháy… Màu cột sáng cho biết độ hiếm.</p>
+  <p><b>Kiểm tra 7 tàu lạ, bắt 3 tàu buôn lậu:</b> áp sát dưới 40 m, giảm tốc, giữ nút vàng (Space). Tàu bỏ chạy thì phát lệnh dừng hoặc bắn hỏng máy.</p>
+  <p><b>Chiến đấu:</b> giữ <b>F</b> hoặc nút BẮN đỏ — súng tự ngắm hải tặc và tàu lậu đang bỏ chạy, không bao giờ nhắm tàu cá hợp lệ. <b>R</b> tên lửa, <b>Z</b> chữa cháy, <b>X</b> sửa tàu, <b>V</b> thả khói. Đánh chìm <b>tàu mẹ Hắc Long</b> để trả lại bình yên cho vịnh.</p>
+  <p><b>Lái:</b> điện thoại kéo núm trái để bẻ lái, cần phải để tăng ga. Máy tính W/S ga, A/D lái, C góc máy, B hải đồ, T thời tiết, H còi, M tắt tiếng.</p>
   <div id="wxBox">
     <div class="lbl">Thời tiết</div>
     <div class="chipset" id="wxW"><button data-w="giong" class="on">Giông bão</button><button data-w="mua">Mưa</button><button data-w="suong">Sương mù</button><button data-w="quang">Quang đãng</button></div>
