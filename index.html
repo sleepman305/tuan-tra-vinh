@@ -13,6 +13,11 @@
   }
   html,body{margin:0;height:100%;background:#05080d;overflow:hidden;font-family:var(--font);color:var(--ink);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-font-smoothing:antialiased}
   canvas{display:block;touch-action:none}
+  #mapClose{position:absolute;top:calc(env(safe-area-inset-top) + 14px);right:14px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(8,20,36,.8);color:#fff;font:700 20px var(--font);z-index:2}
+  /* iPhone: giữ ngón lâu trên nút hiện kính lúp phóng to / chọn chữ → tắt cho mọi phần tử, nút điều khiển chặn cả thao tác mặc định */
+  *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #cdFire,#cdMis,#cdItems button,#act,.pad{touch-action:none;-webkit-tap-highlight-color:transparent}
+  #cdFire *,#cdMis *,#act *,.pad *{pointer-events:none}
   button{font-family:var(--font)}
   .panel{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(12px) saturate(1.2);-webkit-backdrop-filter:blur(12px) saturate(1.2);box-shadow:0 8px 28px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.06)}
   .top{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 12px) 16px 34px;background:linear-gradient(rgba(2,8,18,.62),rgba(2,8,18,0));pointer-events:none;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;z-index:3}
@@ -233,7 +238,7 @@
     .mk{font-size:10px;padding:2px 6px} .mk.foe{max-width:170px;font-size:10px}
   }
 </style>
-  <script type="module" crossorigin src="./assets/index-kZMX5KPT.js"></script>
+  <script type="module" crossorigin src="./assets/index-Y00BVVkg.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-B3gpVRUl.css">
 </head>
 <body>
@@ -266,7 +271,7 @@
 <div id="marks"></div>
 <div id="toasts"></div>
 <div id="wxPanel" hidden><div id="wxSlot"></div><button id="wxClose">Xong</button></div>
-<div id="map" hidden><canvas></canvas><p>Chạm để đóng hải đồ</p></div>
+<div id="map" hidden><canvas></canvas><button id="mapClose" aria-label="Đóng hải đồ">✕</button><p>Chạm mặt biển để tàu tự chạy tới</p></div>
 <div class="foot">© by SirV</div>
 <div id="end" class="modal" hidden><div class="card">
   <div class="kicker">Báo cáo chuyến tuần tra</div>
@@ -284,6 +289,8 @@
   <p><b>Kiểm tra 7 tàu lạ, bắt 3 tàu buôn lậu:</b> áp sát dưới 40 m, giảm tốc, giữ nút vàng (Space). Tàu bỏ chạy thì phát lệnh dừng hoặc bắn hỏng máy.</p>
   <p><b>Chiến đấu:</b> giữ <b>F</b> hoặc nút BẮN đỏ — súng tự ngắm hải tặc và tàu lậu đang bỏ chạy, không bao giờ nhắm tàu cá hợp lệ. <b>R</b> tên lửa, <b>Z</b> chữa cháy, <b>X</b> sửa tàu, <b>V</b> thả khói. Đánh chìm <b>tàu mẹ Hắc Long</b> để trả lại bình yên cho vịnh.</p>
   <p><b>Lái:</b> điện thoại kéo núm trái để bẻ lái, cần phải để tăng ga. Máy tính W/S ga, A/D lái, C góc máy, B hải đồ, T thời tiết, H còi, M tắt tiếng.</p>
+  <div class="lbl">Chế độ chơi</div>
+  <div class="chipset" id="modeSel"><button data-m="truyen" class="on">Cốt truyện</button><button data-m="votan">Vô tận</button></div>
   <div id="wxBox">
     <div class="lbl">Thời tiết</div>
     <div class="chipset" id="wxW"><button data-w="giong" class="on">Giông bão</button><button data-w="mua">Mưa</button><button data-w="suong">Sương mù</button><button data-w="quang">Quang đãng</button></div>
