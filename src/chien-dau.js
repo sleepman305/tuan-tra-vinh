@@ -486,13 +486,31 @@ export function initHaiChien(ctx) {
     scene.add(g); return g;
   }
   const missiles = [], rockets = [];
-  /** Phóng một tên lửa tự dẫn vào mục tiêu gần nhất trong 500 m (phím R / nút TÊN LỬA). */
+  /**
+   * Chọn mục tiêu cho tên lửa trong tầm 500 m.
+   * Thứ tự: (1) tàu mẹ nếu đang trong tầm — tên lửa là vũ khí phá giáp, để dành cho trùm;
+   * (2) hải tặc gần nhất CHƯA bị tên lửa khác đang bay tới đủ sức đánh chìm (tránh phí 2 quả vào 1 xuồng);
+   * (3) hải tặc gần nhất bất kỳ; (4) mục tiêu ngắm thường (pick).
+   * @returns {object|null} hải tặc/tàu lạ được chọn, null nếu không có gì trong tầm.
+   */
+  function missileTarget() {
+    const R = WP.missile.range;
+    if (boss && !boss.dead && boss.d < R) return boss;
+    const pending = f => missiles.reduce((s, o) => s + (o.tgt === f ? WP.missile.dmg * me.fire : 0), 0);
+    let best = null, bd = R, any = null, ad = R;
+    for (const f of foes) {
+      if (f.dead || f.d >= R) continue;
+      if (f.d < ad) { ad = f.d; any = f; }
+      if (f.d < bd && pending(f) < f.hp) { bd = f.d; best = f; }
+    }
+    return best || any || pick(R);
+  }
+  /** Phóng một tên lửa tự dẫn (phím R / nút TÊN LỬA); mục tiêu do missileTarget() chọn. */
   function launchMissile() {
     if (!game.started || me.dead || misCd > 0) return;
     if (!me.wp.missile) { if (game.started) ctx.toast('Chưa có bệ phóng tên lửa — vớt thùng "Tên lửa".', 'info'); return; }
     if (me.missiles <= 0) { ctx.toast('Hết tên lửa.', 'info'); return; }
-    let tgt = null, bd = WP.missile.range; for (const f of foes) if (!f.dead && f.d < bd) { bd = f.d; tgt = f; }
-    if (!tgt) tgt = pick(WP.missile.range);
+    const tgt = missileTarget();
     if (!tgt) { ctx.toast('Không có mục tiêu trong tầm 500 m.', 'info'); return; }
     me.missiles--; misCd = 0.5; hudDirty = true;
     rack.updateMatrixWorld(true);
