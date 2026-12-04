@@ -71,6 +71,11 @@ export function initHaiChien(ctx) {
   };
   const AUTO = ctx.QS.get('tudong') === '1';
   let chap = 0, waveN = 0, waveT = 0, endlessOn = false, boss = null, misCd = 0, gaSeen = false;
+  // Chế độ VÔ TẬN chọn từ màn bắt đầu (lệnh HT 05/12/2026): vào thẳng các đợt hải tặc mạnh dần, cứ 5 đợt có một tàu mẹ,
+  // 3 mạng — hết mạng thì kết thúc, lưu kỷ lục vào localStorage. Chế độ cốt truyện vẫn hồi sinh không giới hạn.
+  let mode = 'truyen', lives = 3, bossN = 0;
+  const BEST_KEY = 'tuantravinh.votan.kyluc';
+  const best = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY)) || { diem: 0, dot: 0 }; } catch { return { diem: 0, dot: 0 }; } };
 
   // ---------- Vũ khí gắn trên tàu (ẩn tới khi vớt được) ----------
   const M = {
@@ -426,7 +431,10 @@ export function initHaiChien(ctx) {
     if (f.type === 'me') { vp.dropFrom(f.pos.x, f.pos.z, 'trum'); }
     else if (Math.random() < sp.drop) vp.dropFrom(f.pos.x, f.pos.z, 'haitac');
     if (f.type === 'vutrang') ctx.toast('Đã đánh chìm tàu vũ trang Hắc Long!', 'good');
-    if (f === boss) {
+    if (f === boss && endlessOn) {
+      bossEl.hidden = true; boss = null; game.score += 1000;
+      ctx.toast('Đã đánh chìm tàu mẹ Hắc Long! +1000 điểm. Đợt sau còn mạnh hơn…', 'good');
+    } else if (f === boss) {
       bossEl.hidden = true; boss = null;
       foes.forEach(o => { if (!o.dead) o.flee = true; });
       setTimeout(() => ctx.win('Tàu mẹ Hắc Long đã bị đánh chìm! Tàn quân tháo chạy, mây tan, trời quang dần trên vịnh…'), 2600);
@@ -436,6 +444,7 @@ export function initHaiChien(ctx) {
   /** Tàu HQ hết thân tàu: nổ lớn, cháy, chìm dần, hiện màn tổn thất. */
   function die() {
     me.dead = true; me.deadT = 0; me.hp = 0; me.burning = 0; me.deaths++; me.btnFire = false;
+    if (mode === 'votan') lives--;
     const p = _b.set(ship.pos.x, boat.position.y + 2, ship.pos.z);
     fx.explode(p, 3.2); setTimeout(() => fx.explode(_c.set(ship.pos.x + rand(-5, 5), boat.position.y + 3, ship.pos.z + rand(-3, 3)), 2), 450);
     sfx('no', 1); cam.shake = 1;
@@ -450,11 +459,36 @@ export function initHaiChien(ctx) {
       <div class="stat"><i>Vật phẩm đã vớt</i><b>${me.picked}</b></div>
       <div class="stat total"><i>Sát thương gây ra</i><b>${Math.round(me.dealt)}</b></div></div>
       <p>${me.ups.length ? 'Hồi sinh tại chỗ: tàu được kéo lên với 60 % thân tàu và 5 giây bất tử, nhưng mất ngẫu nhiên một nâng cấp.' : 'Hồi sinh tại chỗ: tàu được kéo lên với 60 % thân tàu và 5 giây bất tử.'}</p>`;
+    if (mode === 'votan') {
+      const b = best(), rec = game.score > b.diem || waveN > b.dot;
+      if (lives <= 0) {
+        const nb = { diem: Math.max(b.diem, game.score), dot: Math.max(b.dot, waveN) };
+        try { localStorage.setItem(BEST_KEY, JSON.stringify(nb)); } catch {}
+        $('cdDeadBody').innerHTML = `<div class="stats">
+          <div class="stat"><i>Đợt trụ được</i><b>${waveN}</b></div>
+          <div class="stat"><i>Thời gian</i><b>${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(Math.floor(secs % 60)).padStart(2, '0')}</b></div>
+          <div class="stat"><i>Hải tặc bị đánh chìm</i><b>${me.kills}</b></div>
+          <div class="stat"><i>Tàu mẹ bị đánh chìm</i><b>${bossN - (boss ? 1 : 0)}</b></div>
+          <div class="stat total"><i>Điểm</i><b>${game.score}${rec ? ' · KỶ LỤC MỚI!' : ''}</b></div>
+          <div class="stat"><i>Kỷ lục</i><b>${nb.dot} đợt · ${nb.diem} đ</b></div></div>
+          <p>Hết 3 mạng. Chế độ vô tận kết thúc.</p>`;
+        $('cdRevive').hidden = true;
+      } else {
+        $('cdDeadBody').innerHTML += `<p><b>Còn ${lives} mạng.</b> Tàu được kéo về cầu cảng trụ sở Chi cục, sửa đầy thân tàu.</p>`;
+        $('cdRevive').textContent = `Hồi sinh tại trụ sở (còn ${lives} mạng)`;
+      }
+    }
     $('cdDead').hidden = false;
   }
   /** Hồi sinh tại chỗ: 60 % thân tàu, 5 giây bất tử, mất 1 nâng cấp ngẫu nhiên (kịch bản mục 3). */
   function revive() {
     let lost = '';
+    if (mode === 'votan') { // vô tận: mất 1 mạng thay cho mất nâng cấp, kéo về cầu cảng trụ sở, đầy thân tàu
+      me.dead = false; me.deadShown = false; me.deadT = 0; me.hp = me.hpShow = me.hpMax; me.inv = 5; me.burning = 0; me.fireproof = 3;
+      boat.visible = true; showGuns(); hudDirty = true; $('cdDead').hidden = true;
+      if (ctx.toBase) ctx.toBase();
+      ctx.toast(`Tàu HQ 14-01-09 đã sửa xong tại cầu cảng trụ sở. Còn ${lives} mạng.`, 'info'); return;
+    }
     if (me.ups.length) { const i = Math.floor(Math.random() * me.ups.length), u = me.ups.splice(i, 1)[0]; u.undo(); lost = u.ten; }
     me.dead = false; me.deadShown = false; me.deadT = 0; me.hp = Math.round(me.hpMax * 0.6); me.hpShow = me.hp; me.inv = 5; me.burning = 0; me.fireproof = 3;
     boat.visible = true; showGuns(); hudDirty = true;
@@ -838,8 +872,27 @@ export function initHaiChien(ctx) {
       if (chap === 1 && (game.caught >= 1 || el > 180)) setChap(2);
       if (chap === 2 && (game.caught >= 2 || el > 330)) setChap(3);
       if (chap === 3 && game.caught >= 3) setChap(4);
-      if (chap === 3 || chap === 5) { waveT -= dt; if (waveT <= 0) { waveT = chap === 5 ? 60 : 70; spawnWave(++waveN); } }
+      if (chap === 3 || chap === 5) {
+        waveT -= dt;
+        if (waveT <= 0) {
+          waveN++;
+          waveT = chap === 5 ? Math.max(32, 60 - waveN * 2) : 70;
+          if (chap === 5 && waveN % 5 === 0 && !boss) { bossN++; spawnBoss(650); ctx.toast(`Đợt ${waveN}: tàu mẹ Hắc Long thứ ${bossN} kéo tới!`, 'bad'); }
+          else spawnWave(waveN);
+          if (chap === 5) showBanner(`ĐỢT ${waveN}`, waveN % 5 === 0 ? 'Tàu mẹ Hắc Long' : 'Hải tặc Hắc Long', mode === 'votan' ? `Còn ${lives} mạng · kỷ lục ${best().dot} đợt` : 'Các đợt hải tặc mạnh dần. Giữ vững vùng biển!', true);
+        }
+      }
     }
+    // sửa tàu tại cầu cảng trụ sở (lệnh HT 05/12/2026): vào trong 46 m, chạy chậm dưới 6 m/s → hồi đầy thân tàu trong ~3 giây, dập cháy
+    if (game.started && !me.dead && ctx.baseDist && ctx.baseDist() < 46 && Math.abs(ship.v) < 6) {
+      if (me.hp < me.hpMax - 0.5 || me.burning > 0) {
+        if (!me.healing) { me.healing = true; ctx.toast('Cập cầu cảng trụ sở: tổ kỹ thuật đang sửa tàu…', 'info'); }
+        me.burning = 0; me.hp = Math.min(me.hpMax, me.hp + me.hpMax * 0.34 * dt); hudDirty = true;
+        if (me.hp >= me.hpMax - 0.5) { me.hp = me.hpMax; me.healing = false; ctx.toast('Đã sửa đầy thân tàu. Ra khơi!', 'good'); sfx('nhat', 0); }
+      }
+    } else if (me.healing) me.healing = false;
+    // thân tàu yếu: nhắc về trụ sở (nhiều nhất 45 giây một lần)
+    if (game.started && !me.dead && me.hp < me.hpMax * 0.3 && ctx.baseDist && ctx.baseDist() > 120 && t - (me.hintT || -99) > 45) { me.hintT = t; ctx.toast('Thân tàu yếu! Về cầu cảng trụ sở (⌂ trên radar, hải đồ) để sửa đầy.', 'bad'); }
     // tàu HQ: cháy, khói, bất tử, chìm
     if (!me.dead) {
       if (me.burning > 0) {
@@ -881,7 +934,10 @@ export function initHaiChien(ctx) {
   }
 
   /** Bắt đầu chuyến tuần tra: Chương 1, ba thùng trước mũi; áp tham số kiểm thử ?thu ?haitac ?trum. */
-  function start() {
+  /** @param {'truyen'|'votan'} [m] chế độ chơi chọn ở màn bắt đầu. */
+  function start(m = 'truyen') {
+    mode = m;
+    if (mode === 'votan') { endlessOn = true; vp.chapterOne(); setChap(5); waveT = 30; showBanner('VÔ TẬN', 'Tàn quân Hắc Long', `3 mạng · kỷ lục ${best().dot} đợt · ${best().diem} điểm`, true); return; }
     setChap(1); vp.chapterOne();
     const Q = ctx.QS;
     if (Q.get('thu') === '1') {
@@ -897,7 +953,7 @@ export function initHaiChien(ctx) {
   function endless() { if (chap < 4.5) return; endlessOn = true; game.over = false; setChap(5); }
 
   return {
-    me, foes, fx, vp, update, start, endless,
+    me, foes, fx, vp, update, start, endless, mode: () => mode,
     /** Vẽ hải tặc (tam giác đỏ) và thùng hàng (hình thoi) lên radar mũi-lên. */
     radar(c, P, R, k) {
       vp.radar(c, P, R, k, me.radar);
@@ -920,6 +976,7 @@ export function initHaiChien(ctx) {
     obj() {
       if (!game.started) return '';
       const n = foes.filter(f => !f.dead).length;
+      if (mode === 'votan') return `Đợt <b>${waveN}</b> · ${'♥'.repeat(Math.max(0, lives))}${boss ? ` · <b>Tàu mẹ ${Math.round(100 * boss.hp / boss.hpMax)} %</b>` : n ? ` · Hải tặc <b>${n}</b>` : ''}`;
       if (boss) return ` · <b>Tàu mẹ ${Math.round(100 * boss.hp / boss.hpMax)} %</b>`;
       return n ? ` · Hải tặc <b>${n}</b>` : ''; // tên chương đã có ở băng-rôn, không nhắc lại
     },

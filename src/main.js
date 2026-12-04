@@ -25,6 +25,7 @@ import { ITEMS } from './vat-pham.js';
 import { initBatNgo } from './bat-ngo.js';
 import { makeGaChoi } from './hon-ga-choi.js';
 import { datNhan, chotNhan } from './nhan.js';
+import { makeTruSo, BASE } from './tru-so.js';
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/800.css';
@@ -180,7 +181,7 @@ const oceanMat = new THREE.ShaderMaterial({
     uniform vec4 uTrail[${TRN}]; uniform int uTrailN;
     varying vec3 vP, vN; varying float vCrest;
     float sq(float x){ return x * x; }
-    float halfW(float x){ if (x <= 2.5) return 2.9; float s = (x - 2.5) / 8.5; return 2.9 * pow(max(0., 1. - s * s), .75); }
+    float halfW(float x){ if (x <= 2.5) return 2.9; float s = (x - 2.5) / 8.5; return 2.9 * pow(max(1e-4, 1. - s * s), .75); }
     // Bọt do tàu tạo ra. Vệt sau lái bám theo đường chạy đã lưu (uốn cong khi tàu cua):
     // dải trắng chân vịt + hai cánh sóng chữ V nở theo góc Kelvin ~19,5 độ (tan = 0,36).
     float wakeMask(vec2 p){
@@ -221,17 +222,17 @@ const oceanMat = new THREE.ShaderMaterial({
       vec3 N = normalize(vN + vec3(dn.x, 0., dn.y) * 0.5 * fd);
       N = normalize(mix(N, vec3(0., 1., 0.), smoothstep(600., 5000., dist) * 0.75));
       float NdV = clamp(dot(N, V), 0., 1.);
-      float F = 0.02 + 0.98 * pow(1. - NdV, 5.);
+      float F = 0.02 + 0.98 * pow(clamp(1. - NdV, 1e-4, 1.), 5.);
       vec3 R = reflect(-V, N); R.y = abs(R.y);
       vec3 refl = textureCube(uEnv, R).rgb;
       vec3 L = normalize(uSunDir);
       float wrap = clamp(dot(N, L) * 0.5 + 0.5, 0., 1.);
       vec3 body = uDeep * (0.55 + 0.45 * wrap);
-      float toward = pow(clamp(dot(-V, normalize(vec3(L.x, 0.001, L.z))) * 0.5 + 0.5, 0., 1.), 3.);
+      float toward = pow(clamp(dot(-V, normalize(vec3(L.x, 0.001, L.z))) * 0.5 + 0.5, 1e-4, 1.), 3.);
       vec3 sss = uSSS * toward * clamp(vCrest * 4. + 0.25, 0., 1.6) * fd;
       vec3 water = mix(body + sss, refl, F);
       float rl = max(dot(R, L), 0.);
-      water += uSunCol * (pow(rl, 1400.) * 30. + pow(rl, 160.) * 0.5) * smoothstep(-0.03, 0.06, L.y);
+      water += uSunCol * (pow(max(rl, 1e-4), 1400.) * 30. + pow(max(rl, 1e-4), 160.) * 0.5) * smoothstep(-0.03, 0.06, L.y);
       float fn = texture2D(uFoamTex, uv * 0.06 + vec2(uTime * 0.004)).r * 0.6 + texture2D(uFoamTex, uv * 0.21 - vec2(uTime * 0.012, 0.)).r * 0.4;
       float wm = wakeMask(vP.xz);
       float lace = texture2D(uFoamTex, uv * 0.9 + vec2(uTime * 0.03, -uTime * 0.02)).r;   // vân ren bọt tần số cao
@@ -272,7 +273,7 @@ const cloudMat2 = new THREE.ShaderMaterial({
       float n2 = fbm(p + warp * 0.7 + normalize(uSun.xz + 1e-4) * 0.07);
       float shade = clamp(0.6 + (n - n2) * 4.5, 0., 1.);
       float mu = max(dot(d, normalize(uSun)), 0.);
-      vec3 col = mix(uShade, uLit, shade) + uLit * pow(mu, 10.) * (1. - dens) * 1.8;
+      vec3 col = mix(uShade, uLit, shade) + uLit * pow(max(mu, 1e-4), 10.) * (1. - dens) * 1.8;
       gl_FragColor = vec4(col, dens * smoothstep(0.004, 0.14, d.y) * 0.97);
     }`,
 });
@@ -791,8 +792,8 @@ spot.position.set(1.1, 5.05, 1.25); spot.target.position.set(40, -2, 3); boat.ad
 const beamGeo = new THREE.ConeGeometry(5.5, 48, 32, 1, true); beamGeo.translate(0, -24, 0);
 const beamMat = new THREE.ShaderMaterial({
   uniforms: { uOp: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-  vertexShader: `varying vec2 vUv; varying float vF; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vec3 n=normalize(normalMatrix*normal); vF=pow(abs(dot(n,normalize(-mv.xyz))),2.5); gl_Position=projectionMatrix*mv; }`,
-  fragmentShader: `varying vec2 vUv; varying float vF; uniform float uOp; void main(){ float a=pow(vUv.y,2.6)*vF*uOp; gl_FragColor=vec4(vec3(1.,.93,.8)*a,a); }`,
+  vertexShader: `varying vec2 vUv; varying float vF; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vec3 n=normalize(normalMatrix*normal); vF=pow(max(abs(dot(n,normalize(-mv.xyz))),1e-4),2.5); gl_Position=projectionMatrix*mv; }`,
+  fragmentShader: `varying vec2 vUv; varying float vF; uniform float uOp; void main(){ float a=pow(max(vUv.y,1e-4),2.6)*vF*uOp; gl_FragColor=vec4(vec3(1.,.93,.8)*a,a); }`,
 });
 const beam = new THREE.Mesh(beamGeo, beamMat);
 beam.position.copy(spot.position);
@@ -812,7 +813,7 @@ const pMat = new THREE.ShaderMaterial({
   uniforms: { uScale: { value: 500 }, uCol: { value: new THREE.Color(1, 1, 1) } }, transparent: true, depthWrite: false,
   vertexShader: `attribute float aAlpha; attribute float aSize; varying float vA; uniform float uScale;
     varying float vSeed;
-    void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vA=aAlpha*smoothstep(3.,14.,-mv.z); gl_PointSize=min(aSize*uScale/-mv.z, 220.);
+    void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vA=aAlpha*smoothstep(3.,14.,-mv.z); gl_PointSize=clamp(aSize*uScale/max(-mv.z,.5), 0., 220.);
       vSeed=fract(sin(dot(position.xz,vec2(12.9898,78.233)))*43758.5453);
       // kéo hạt về phía máy quay đúng bằng bán kính hạt: mặt nước không còn cắt ngang đốm bọt thành cạnh thẳng
       mv.xyz += normalize(-mv.xyz) * aSize * 0.9; gl_Position=projectionMatrix*mv; }`,
@@ -849,7 +850,7 @@ sGeo.setAttribute('aSize', new THREE.BufferAttribute(sSz, 1).setUsage(THREE.Dyna
 const smokeMat = new THREE.ShaderMaterial({
   uniforms: { uScale: { value: 500 }, uCol: { value: new THREE.Color(0.5, 0.5, 0.5) } }, transparent: true, depthWrite: false,
   vertexShader: `attribute float aAlpha; attribute float aSize; varying float vA; varying float vR; uniform float uScale;
-    void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vA=aAlpha*smoothstep(2.,8.,-mv.z); gl_PointSize=min(aSize*uScale/-mv.z, 300.);
+    void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vA=aAlpha*smoothstep(2.,8.,-mv.z); gl_PointSize=clamp(aSize*uScale/max(-mv.z,.5), 0., 300.);
       vR=fract(sin(dot(position.xy,vec2(7.13,3.71)))*937.1); gl_Position=projectionMatrix*mv; }`,
   fragmentShader: `varying float vA; varying float vR; uniform vec3 uCol;
     void main(){ vec2 q=gl_PointCoord-.5; float d=length(q);
@@ -1080,6 +1081,8 @@ const GA_CHOI = (() => {
   for (const c of cols) towers.push({ grp, ...c });
   scene.add(grp); islands.push(grp); return grp;
 })();
+// ---------- Bến cảng + trụ sở Chi cục (tru-so.js): tàu xuất phát ở cầu cảng, về đây thì sửa đầy thân tàu ----------
+const truSo = makeTruSo({ scene, towers, renderer, isMobile, TREE_GEO, TREE_MAT, vr });
 
 // ---------- Phao luồng (IALA vùng A: đỏ trụ bên trái, xanh nón bên phải khi đi vào luồng) ----------
 const buoys = [];
@@ -1127,7 +1130,7 @@ const stars = (() => {
  */
 const GOAL = 3, NV = 7;
 const game = {
-  started: false, over: false, t0: 0, tEnd: 0, score: 0, caught: 0, checked: 0,
+  mode: 'truyen', started: false, over: false, t0: 0, tEnd: 0, score: 0, caught: 0, checked: 0,
   act: false, focus: null, storm: 1, stormTo: 1, bolt: true, flash: 0, flash2: 0, nextBolt: 6, siren: false, mood: 'tuan',
   perf: { acc: 0, n: 0, pr: renderer.getPixelRatio() },
 };
@@ -1625,7 +1628,8 @@ function drawRadar() {
   const range = 1000, k = (R - 4) / range, fx = Math.cos(ship.head), fz = -Math.sin(ship.head), rx = -fz, rz = fx;
   const P = (x, z) => { const dx = x - ship.pos.x, dz = z - ship.pos.z; return [R + (dx * rx + dz * rz) * k, R - (dx * fx + dz * fz) * k]; };
   c.fillStyle = 'rgba(170,200,170,.5)';
-  for (const tw of towers) { const [x, y] = P(tw.grp.position.x + tw.ox, tw.grp.position.z + tw.oz); c.beginPath(); c.arc(x, y, Math.max(1.5, tw.R / 1.25 * k), 0, 7); c.fill(); }
+  for (const tw of towers) { if (tw.land) continue; const [x, y] = P(tw.grp.position.x + tw.ox, tw.grp.position.z + tw.oz); c.beginPath(); c.arc(x, y, Math.max(1.5, tw.R / 1.25 * k), 0, 7); c.fill(); }
+  { c.beginPath(); [[BASE.x0, BASE.quayZ], [BASE.x1, BASE.quayZ], [BASE.x1, -6000], [BASE.x0, -6000]].forEach(([x, z], i) => { const [a, b] = P(x, z); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.fill(); }
   c.strokeStyle = 'rgba(95,224,200,.22)'; c.lineWidth = 1;
   for (const f of [1 / 3, 2 / 3]) { c.beginPath(); c.arc(R, R, (R - 4) * f, 0, 7); c.stroke(); }
   c.beginPath(); c.moveTo(R, 4); c.lineTo(R, S0 - 4); c.moveTo(4, R); c.lineTo(S0 - 4, R); c.strokeStyle = 'rgba(95,224,200,.1)'; c.stroke();
@@ -1644,6 +1648,8 @@ function drawRadar() {
     c.fillStyle = ST[stKey(s)][1]; c.shadowColor = c.fillStyle; c.shadowBlur = 6; c.beginPath(); c.arc(x, y, s === game.focus ? 4 : 3, 0, 7); c.fill(); c.shadowBlur = 0;
     if (s === game.focus) { c.strokeStyle = c.fillStyle; c.globalAlpha = 0.8; c.beginPath(); c.arc(x, y, 7 + Math.sin(t * 5) * 1.5, 0, 7); c.stroke(); }
   }
+  { let [bx, by] = P(0, 0); const out = Math.hypot(bx - R, by - R) > R - 8; if (out) { const a = Math.atan2(by - R, bx - R); bx = R + Math.cos(a) * (R - 8); by = R + Math.sin(a) * (R - 8); }
+    c.globalAlpha = 1; c.fillStyle = '#ffd54a'; c.font = '900 10px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⌂', bx, by); }
   c.globalAlpha = 1; CD.radar(c, P, R, k);
   c.globalAlpha = 1; c.restore();
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(R, R - 6); c.lineTo(R - 4, R + 5); c.lineTo(R + 4, R + 5); c.fill();
@@ -1664,7 +1670,8 @@ function drawMap() {
     c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke();
   }
   c.fillStyle = '#4f6b4a';
-  for (const tw of towers) { const [x, y] = P(tw.grp.position.x + tw.ox, tw.grp.position.z + tw.oz); c.beginPath(); c.arc(x, y, tw.R / 1.25 * k, 0, 7); c.fill(); }
+  for (const tw of towers) { if (tw.land) continue; const [x, y] = P(tw.grp.position.x + tw.ox, tw.grp.position.z + tw.oz); c.beginPath(); c.arc(x, y, tw.R / 1.25 * k, 0, 7); c.fill(); }
+  { const [a, b] = P(BASE.x0, -6000), [a2, b2] = P(BASE.x1, BASE.quayZ); c.fillStyle = '#5b6f4f'; c.fillRect(a, b, a2 - a, b2 - b); }
   for (const b of buoys) { const [x, y] = P(b.position.x, b.position.z); c.fillStyle = b.userData.base.r > 0.5 ? '#e53935' : '#43a047'; c.fillRect(x - 1.5, y - 1.5, 3, 3); }
   c.font = '600 12px -apple-system,Segoe UI,Roboto,Arial'; c.textAlign = 'center';
   for (const s of vessels) {
@@ -1673,11 +1680,15 @@ function drawMap() {
     c.fillText(s.known ? `${s.name} · ${st}` : st, x, y - 9);
   }
   CD.map(c, P);
+  { const [bx, by] = P(0, 0); c.fillStyle = '#ffd54a'; c.font = '800 13px -apple-system,Segoe UI,Roboto,Arial'; c.fillText('⌂ Trụ sở · sửa tàu', bx, by - 14); c.beginPath(); c.arc(bx, by, 5, 0, 7); c.fill(); }
+  if (pilot.follow && pilot.follow.kind === 'diem') { const [tx, ty] = P(pilot.follow.ref.x, pilot.follow.ref.z), [sx2, sy2] = P(ship.pos.x, ship.pos.z);
+    c.strokeStyle = 'rgba(255,213,74,.8)'; c.setLineDash([6, 6]); c.beginPath(); c.moveTo(sx2, sy2); c.lineTo(tx, ty); c.stroke(); c.setLineDash([]);
+    c.beginPath(); c.arc(tx, ty, 9, 0, 7); c.stroke(); }
   const [sx, sy] = P(ship.pos.x, ship.pos.z), fx = Math.cos(ship.head), fz = -Math.sin(ship.head);
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(sx + fx * 11, sy + fz * 11); c.lineTo(sx - fx * 7 - fz * 6, sy - fz * 7 + fx * 6); c.lineTo(sx - fx * 7 + fz * 6, sy - fz * 7 - fx * 6); c.fill();
   c.fillStyle = 'rgba(255,255,255,.85)'; c.font = '700 14px -apple-system,Segoe UI,Roboto,Arial'; c.fillText('B', W - 30, 90); c.fillText('▲', W - 30, 74);
   c.textAlign = 'left'; c.font = '12px -apple-system,Segoe UI,Roboto,Arial'; c.fillStyle = 'rgba(255,255,255,.7)';
-  c.fillText('Hải đồ vịnh · ô lưới 500 m · Tàu HQ 14-01-09 ở giữa', 16, H - 60);
+  c.fillText('Hải đồ vịnh · ô lưới 500 m · chạm mặt biển để tàu tự chạy tới · ✕ để đóng', 16, H - 60);
 }
 
 /** Một nhịp trò chơi mỗi khung hình: tàu lạ, nút hành động, thời tiết, âm thanh, giao diện, tự hạ độ phân giải. */
@@ -1722,7 +1733,7 @@ function gameTick(dt, now) {
   if (game.started) {
     const el = (game.over ? game.tEnd : now) - game.t0;
     // dòng mục tiêu rút gọn (03/12/2026): bắt lậu · kiểm tra · giờ · điểm (+ hải tặc/tàu mẹ)
-    const s = `Bắt <b>${game.caught}/${GOAL}</b> · Kiểm ${game.checked}/${NV} · ${fmtT(el)} · ${game.score} đ` + CD.obj();
+    const s = CD.mode() === 'votan' ? `Vô tận · ${CD.obj()} · ${fmtT(el)} · ${game.score} đ` : `Bắt <b>${game.caught}/${GOAL}</b> · Kiểm ${game.checked}/${NV} · ${fmtT(el)} · ${game.score} đ` + CD.obj();
     if (objEl.innerHTML !== s) objEl.innerHTML = s;
   }
   // máy yếu: tắt bóng khe trước, rồi hạ dần độ phân giải
@@ -1745,7 +1756,28 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'KeyE') game.act = false; });
 actEl.addEventListener('pointerdown', e => { actEl.setPointerCapture(e.pointerId); game.act = true; startAudio(); });
 for (const ev of ['pointerup', 'pointercancel']) actEl.addEventListener(ev, () => (game.act = false));
-mapEl.addEventListener('pointerdown', toggleMap);
+/**
+ * Chạm một điểm trên hải đồ → tàu tự chạy tới điểm đó (lệnh HT 05/12/2026). Chạm nút ✕ để đóng hải đồ.
+ * Điểm rơi vào đất liền/núi đá thì báo, không đi. Tới cách điểm < 25 m thì tự nhả lái, giảm ga.
+ */
+mapEl.addEventListener('pointerdown', e => {
+  if (e.target.closest('#mapClose')) { toggleMap(); return; }
+  if (!game.started) { toggleMap(); return; }
+  const k = Math.min(innerWidth, innerHeight) / 2 / 2000;
+  const x = ship.pos.x + (e.clientX - innerWidth / 2) / k, z = ship.pos.z + (e.clientY - innerHeight / 2) / k;
+  if (towers.some(tw => Math.hypot(x - tw.grp.position.x - tw.ox, z - tw.grp.position.z - tw.oz) < tw.R + 8)) { toast('Điểm đó là đất liền hoặc núi đá — chọn điểm trên mặt biển.', 'bad'); return; }
+  pilot.follow = { kind: 'diem', ref: { x, z }, name: 'Điểm đã chọn trên hải đồ' }; pilot.tapHead = null; pilot.holdHead = null;
+  startAudio(); beep(660, 0.08); toggleMap();
+  toast(`Tự chạy tới điểm đã chọn · ${Math.round(Math.hypot(x - ship.pos.x, z - ship.pos.z))} m. Chạm bánh lái hoặc ga để thôi.`, 'info');
+});
+/**
+ * iPhone (Safari): giữ ngón lâu trên nút BẮN / tên lửa / nút vàng / núm lái làm hiện kính lúp phóng to và khung chọn chữ.
+ * CSS user-select chưa đủ — phải chặn mặc định của touchstart (passive:false). Các nút này chỉ dùng sự kiện pointer,
+ * nên chặn touchstart không làm mất thao tác. Không chặn ở bảng chọn/hộp thoại vì ở đó cần sự kiện click.
+ */
+const HOLD_SEL = '#cdFire, #cdMis, #cdItems button, #act, .pad, canvas:not(#radar)';
+document.addEventListener('touchstart', e => { if (e.target.closest && e.target.closest(HOLD_SEL)) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => e.preventDefault());
 $('bMap').onclick = toggleMap;
 radarCv.addEventListener('click', toggleMap); // chạm radar để mở hải đồ
 // Nút menu gom các nút phụ: bấm để bung/thu; chạm ra ngoài thì thu lại
@@ -1770,12 +1802,20 @@ ao.blendIntensity = 1;
 ao.enabled = !isMobile;
 composer.addPass(ao);
 // Lọc điểm ảnh lỗi (NaN/vô cực) và kẹp độ sáng trước bloom — một điểm NaN qua bloom sẽ loang đen cả màn hình
-composer.addPass(new ShaderPass({
-  uniforms: { tDiffuse: { value: null } },
+const nanPass = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uPx: { value: new THREE.Vector2(1 / innerWidth, 1 / innerHeight) } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
-    void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0., 0., 0., 1.); gl_FragColor = vec4(min(c.rgb, vec3(40.)), 1.); }`,
-}));
+    uniform vec2 uPx;
+    bool bad(vec4 c){ return any(isnan(c)) || any(isinf(c)); }
+    // điểm lỗi (NaN/vô cực) → mượn màu điểm lành gần nhất (tìm xa dần tới 12 điểm ảnh) thay vì tô đen: không còn chấm/ô đen nhấp nháy
+    void main(){ vec4 c = texture2D(tDiffuse, vUv);
+      if (bad(c)) { c = vec4(0., 0., 0., 1.);
+        for (int k = 1; k <= 4; k++) { float r = float(k * k) * .75; vec4 a = texture2D(tDiffuse, vUv + vec2(r, 0.) * uPx), b = texture2D(tDiffuse, vUv - vec2(r, 0.) * uPx), d = texture2D(tDiffuse, vUv + vec2(0., r) * uPx), e = texture2D(tDiffuse, vUv - vec2(0., r) * uPx);
+          if (!bad(a)) { c = a; break; } if (!bad(b)) { c = b; break; } if (!bad(d)) { c = d; break; } if (!bad(e)) { c = e; break; } } }
+      gl_FragColor = vec4(min(max(c.rgb, vec3(0.)), vec3(40.)), 1.); }`,
+});
+composer.addPass(nanPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.55, 0.9);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -1891,6 +1931,8 @@ function applyChoice(dur = 3) {
   document.querySelectorAll('#wxT button').forEach(b => b.classList.toggle('on', b.dataset.t === choice.t));
 }
 document.querySelectorAll('#wxW button').forEach(b => b.onclick = () => { choice.w = b.dataset.w; applyChoice(); });
+// chọn chế độ chơi ở màn bắt đầu (cốt truyện / vô tận); ?chedo=votan để chơi thử tự động
+document.querySelectorAll("#modeSel button").forEach(b => b.onclick = () => { game.mode = b.dataset.m; document.querySelectorAll("#modeSel button").forEach(x => x.classList.toggle("on", x === b)); });
 document.querySelectorAll('#wxT button').forEach(b => b.onclick = () => { choice.t = b.dataset.t; applyChoice(); });
 const toggleWx = () => { $('wxPanel').hidden = !$('wxPanel').hidden; $('bWx').classList.toggle('on', !$('wxPanel').hidden); };
 $('bWx').onclick = toggleWx; $('wxClose').onclick = toggleWx;
@@ -1924,7 +1966,7 @@ function horn() {
 }
 
 // ---------- Điều khiển ----------
-const ship = { pos: new THREE.Vector3(0, 0, 0), head: 0, v: 8, throttle: 0.5, rudder: 0, yawRate: 0 };
+const ship = { pos: new THREE.Vector3(0, 0, 0), head: 0, v: 0, throttle: 0, rudder: 0, yawRate: 0 }; // đứng yên ở cầu cảng trụ sở cho tới khi bấm Bắt đầu
 const fwd = new THREE.Vector3(1, 0, 0);
 const keys = {};
 let steerTouch = 0, steerActive = false;
@@ -2024,13 +2066,14 @@ function tapSteer(e) {
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { cam.dist = Math.max(12, Math.min(140, cam.dist * (1 + e.deltaY * 0.001))); }, { passive: true });
 }
-$('go').onclick = () => { startAudio(); $('wxSlot').appendChild($('wxBox')); game.started = true; game.t0 = performance.now() / 1000; CD.start();
-  setTimeout(() => toast('Trung tâm chỉ huy: hải tặc Hắc Long vừa đánh chìm một tàu hàng, thùng hàng trôi khắp vịnh. Vớt thùng phía trước để trang bị, rồi kiểm tra 7 tàu lạ!', 'info'), 700); const s = $('start'); s.style.transition = 'opacity .5s'; s.style.opacity = 0; setTimeout(() => s.remove(), 500); };
+$('go').onclick = () => { startAudio(); $('wxSlot').appendChild($('wxBox')); game.started = true; game.t0 = performance.now() / 1000; ship.throttle = Math.max(ship.throttle, 0.35); CD.start(game.mode);
+  setTimeout(() => toast(game.mode === 'votan' ? 'Chế độ vô tận: vớt thùng để trang bị, hải tặc kéo tới sau 30 giây. Thân tàu yếu thì quay về cầu cảng trụ sở để sửa đầy.' : 'Trung tâm chỉ huy: hải tặc Hắc Long vừa đánh chìm một tàu hàng, thùng hàng trôi khắp vịnh. Vớt thùng phía trước để trang bị, rồi kiểm tra 7 tàu lạ!', 'info'), 700); const s = $('start'); s.style.transition = 'opacity .5s'; s.style.opacity = 0; setTimeout(() => s.remove(), 500); };
 
 applyState(); updateEnv();
 // Tham số URL dùng khi kiểm thử: ?tt=quang|mua|suong|giong &buoi=dem|binhminh|trua|chieu|hoanghon &vao=1 (tự bấm Bắt đầu)
 const QS = new URLSearchParams(location.search);
-const NHIN_HT = QS.get('nhin') === 'haitac';   // tham số chơi thử: máy quay nhìn từ sau lưng hải tặc
+if (QS.get("chedo") === "votan") game.mode = "votan";
+const NHIN = QS.get('nhin'), NHIN_HT = NHIN === 'haitac';   // tham số chơi thử: máy quay nhìn từ sau lưng hải tặc
 if (WX[QS.get('tt')]) choice.w = QS.get('tt');
 if (TEN_BUOI[QS.get('buoi')]) choice.t = QS.get('buoi');
 if (QS.has('tt') || QS.has('buoi')) { applyChoice(0.01); game.storm = game.stormTo; }
@@ -2058,6 +2101,9 @@ const CD = initHaiChien({
   scene, camera, renderer, boat, ship, fwd, shipVel, game, vessels, towers, cam, keys, isMobile, QS,
   waveH: (x, z) => waveH(x, z, t, S.amp), emitW, toast, vesselHull, shadowy, deckY, sailors: SAILORS,
   getAudio: () => audio, soundOn: () => soundOn, win, gaChoi: GA_CHOI,
+  baseDist: () => truSo.dist(ship.pos.x, ship.pos.z),
+  /** Kéo tàu về cầu cảng trụ sở (hồi sinh ở chế độ vô tận). */
+  toBase: () => { ship.pos.set(BASE.x, 0, BASE.z); ship.head = 0; ship.v = 0; ship.throttle = 0.2; ship.rudder = 0; ship.yawRate = 0; pilotCancel(); },
 });
 // Bất ngờ trên vịnh (cá heo, thuyền buồm nâu, tàu du lịch, pháo hoa + cờ) — xem src/bat-ngo.js; gọi thử ?batngo=<tên>
 const BN = initBatNgo({
@@ -2100,8 +2146,13 @@ function followStep() {
   const f = pilot.follow, r = f.ref; let x, z, stand = 0, fast = false;
   if (f.kind === 'foe') { if (r.dead) return null; x = r.pos.x; z = r.pos.z; stand = r.type === 'me' ? 160 : 70; }
   else if (f.kind === 'tau') { if (r.state === 'xong') return null; x = r.pos.x; z = r.pos.z; fast = r.state === 'chay'; stand = 24; }
+  else if (f.kind === 'diem') { x = r.x; z = r.z; }
   else { if (r.picked) return null; x = r.root.position.x; z = r.root.position.z; }
   const dx = x - ship.pos.x, dz = z - ship.pos.z, d = Math.hypot(dx, dz);
+  if (f.kind === 'diem') { // điểm chọn trên hải đồ: hết ga khi xa, giảm dần khi gần, tới nơi thì nhả
+    if (d < 25) { ship.throttle = 0.15; toast('Đã tới điểm chọn trên hải đồ.', 'good'); return null; }
+    ship.throttle = Math.max(0.25, Math.min(1, d / 120)); return headCtl(Math.atan2(-dz, dx));
+  }
   let head = Math.atan2(-dz, dx);
   if (f.kind === 'foe' && d < stand) head += Math.PI / 2 * (angDiff(head, ship.head) >= 0 ? -1 : 1); // đủ gần: chạy vòng quanh, súng tự ngắm
   ship.throttle = fast ? 1 : f.kind === 'thung' ? Math.max(0.45, Math.min(1, d / 60)) : Math.max(f.kind === 'tau' ? 0.05 : 0.3, Math.min(1, (d - stand) / 90));
@@ -2119,7 +2170,7 @@ function avoidRocks(cmd, dt) {
     for (const tw of towers) {
       const dx = tw.grp.position.x + tw.ox - ship.pos.x, dz = tw.grp.position.z + tw.oz - ship.pos.z;
       const a = dx * fwd.x + dz * fwd.z; if (a <= 0 || a > look + tw.R) continue;
-      const lat = dx * fwd.z - dz * fwd.x, clear = tw.R + 9; // lat > 0: đá ở mạn trái
+      const lat = dx * fwd.z - dz * fwd.x, clear = tw.R + (tw.land ? 1 : 9); // lat > 0: đá ở mạn trái; bờ kè chỉ né khi lao thẳng vào
       if (Math.abs(lat) > clear) continue;
       push += (lat >= 0 ? -1 : 1) * (1 - Math.max(0, a - tw.R) / look) * (1 - Math.abs(lat) / clear) * 2.2;
     }
@@ -2252,6 +2303,7 @@ function frame(fixed) {
   }
 
   radar.rotation.y += dt * 2.4;
+  truSo.update(t, S.night, 0.5 + game.storm * 0.8);
   {
     const p = flagGeo.attributes.position, wind = 0.5 + Math.min(1, Math.abs(ship.v) / 12);
     for (let i = 0; i < p.count; i++) {
@@ -2326,6 +2378,11 @@ function frame(fixed) {
         camera.lookAt(f0.pos.x, 1.6 * sd, f0.pos.z);
       }
     }
+    // ?nhin=truso | truso2 | tau — chỉ để chụp ảnh kiểm tra: nhìn thẳng trụ sở / chếch từ biển / cận cảnh tàu
+    if (NHIN === 'truso') { camera.position.set(-12, 14, 40); camera.lookAt(-12, 14, -70); }
+    if (NHIN === 'truso2') { camera.position.set(70, 9, 70); camera.lookAt(-15, 10, -60); }
+    if (NHIN === 'tau') { camera.position.set(ship.pos.x + 13, 4.2, ship.pos.z + 17); camera.lookAt(ship.pos.x - 1, 3, ship.pos.z); }
+    if (NHIN === 'tau2') { camera.position.set(ship.pos.x - 16, 7, ship.pos.z + 12); camera.lookAt(ship.pos.x, 3, ship.pos.z); }
   }
 
   // --- các vật theo tàu/máy quay ---
@@ -2421,7 +2478,7 @@ function fitModel(root, { len, h, rotY = 0, yMin = 0 }) {
   }
 })();
 
-window.__g = { game, vessels, ship, cam, choice, applyChoice }; // để kiểm thử tự động
+window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot }; // để kiểm thử tự động
 /** Cầu nối chỉ dùng cho cửa sổ chơi thử OhMyGame: đọc nhanh trạng thái, không ảnh hưởng lối chơi. */
 globalThis.__OHMYGAME_PLAYTEST__ = {
   snapshot: () => ({ buoi: choice.t, thoiTiet: choice.w, started: !!game.started, over: !!game.over, caught: game.caught, checked: game.checked, score: game.score,
@@ -2435,5 +2492,5 @@ frame();
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.fov = fovFor(); camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); nanPass.uniforms.uPx.value.set(1 / innerWidth, 1 / innerHeight);
 });

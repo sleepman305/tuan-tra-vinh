@@ -44,7 +44,10 @@ function particleTex(kind) {
     gr.addColorStop(0, 'rgba(255,250,235,1)'); gr.addColorStop(0.2, 'rgba(255,220,150,.75)'); gr.addColorStop(0.5, 'rgba(255,140,60,.25)'); gr.addColorStop(1, 'rgba(255,100,40,0)');
     g.fillStyle = gr; g.fillRect(0, 0, S, S);
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  // KHÔNG dùng mipmap: hạt ở xa (vài điểm ảnh) làm GPU lấy tầng mipmap 1×1 → cả ô vuông của hạt cùng một độ đục
+  // → khói đen hiện thành Ô VUÔNG ĐEN nhấp nháy (lỗi HT báo 05/12/2026).
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t;
 }
 
 /**
@@ -78,7 +81,7 @@ class HeHat {
           gl_PointSize = clamp(raw, 0., 420.); vA = aAlpha * smoothstep(4., 22., -mv.z) * (1. - .75 * smoothstep(200., 600., raw)); vC = aColor; vR = aRot; }`,
       fragmentShader: `uniform sampler2D uMap; varying float vA, vR; varying vec3 vC;
         void main(){ vec2 p = gl_PointCoord - .5; float c = cos(vR), s = sin(vR); p = mat2(c, -s, s, c) * p + .5;
-          vec4 tx = texture2D(uMap, clamp(p, 0., 1.)); float a = tx.a * vA; if (a < .004) discard;
+          vec4 tx = texture2D(uMap, clamp(p, 0., 1.)); float a = tx.a * vA * smoothstep(.5, .36, length(gl_PointCoord - .5)); if (a < .004) discard;
           gl_FragColor = vec4(vC * tx.rgb, a); }`,
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
