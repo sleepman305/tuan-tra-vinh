@@ -38,7 +38,7 @@ const $ = id => document.getElementById(id);
 
 // ---------- Nền tảng ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1.5 : 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); // nét hơn (05/12/2026); máy yếu tự hạ ở gameTick
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.6;
@@ -71,7 +71,7 @@ sky.material.fragmentShader = 'uniform float skyGain;\n' + sky.material.fragment
 // ---------- Ánh sáng ----------
 const sunLight = new THREE.DirectionalLight(0xffffff, 3);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.mapSize.set(isMobile ? 2048 : 4096, isMobile ? 2048 : 4096); // bóng đổ sắc nét trên tàu
 Object.assign(sunLight.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 200 });
 sunLight.shadow.bias = -0.0003; sunLight.shadow.normalBias = 0.025;
 scene.add(sunLight, sunLight.target);
@@ -309,7 +309,7 @@ const halfW = x => {
   const s = (x - 2.5) / (L1 - 2.5);
   return 2.9 * Math.pow(Math.max(0, 1 - s * s), 0.75);
 };
-const deckY = x => 1.45 + 1.25 * Math.pow((x - L0) / LEN, 3.2);
+const deckY = x => 1.45 + 1.25 * Math.pow(Math.max(0, (x - L0) / LEN), 3.2);
 const keelY = x => x > 4 ? -1.15 + 1.45 * Math.pow((x - 4) / 7, 2) : -1.15 + (x < -8 ? 0.35 * ((-8 - x) / 3) : 0);
 const CH = 0.55; // vị trí sống hông (chine) trên tham số a của mặt cắt
 /**
@@ -331,71 +331,73 @@ const hullPt = (x, a, side) => {
   return [yc + (ky - yc) * (0.82 * t + 0.18 * t * t), side * wc * (1 - Math.pow(t, 1.12))];
 };
 
+/** Ảnh huy hiệu Hải quan gốc (public/tex/huy-hieu-hq.png) — vẽ lên sọc vàng mạn tàu, vách cabin. Nạp trước khi dựng tàu. */
+const HUY_HIEU = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = (import.meta.env.BASE_URL || './') + 'tex/huy-hieu-hq.png'; setTimeout(() => res(null), 4000); });
+/** Vẽ huy hiệu: ảnh gốc nếu nạp được, không thì vòng tròn vàng–đỏ–sao vàng đơn giản. */
+function drawHuyHieu(g, cx, cy, r) {
+  if (HUY_HIEU) { g.drawImage(HUY_HIEU, cx - r, cy - r, r * 2, r * 2); return; }
+  g.fillStyle = '#e0b43a'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+  g.fillStyle = '#1c4fa0'; g.beginPath(); g.arc(cx, cy, r * 0.8, 0, 7); g.fill();
+  g.fillStyle = '#ffd54a'; g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.25 : r * 0.6; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  g.closePath(); g.fill();
+}
 /**
- * Vẽ lớp sơn mạn tàu lên canvas: nền xanh đen, viền đỏ mép boong, 3 vạch vàng, huy hiệu, số hiệu,
- * chữ "HẢI QUAN VIỆT NAM / VIETNAM CUSTOMS", lỗ thoát nước, lỗ neo, vết gỉ và bẩn đường nước.
+ * Vẽ lớp sơn mạn tàu theo ẢNH MẪU tàu HQ 14-01-09 hoàng thượng gửi (NHAN-TU-HT/2026-11-29/IMG_5191.jpeg; lệnh 05/12/2026
+ * "làm lại màu và chi tiết giống như ảnh mẫu"): thân xanh than, chỉ đỏ sát đường nước, đáy đỏ chống hà,
+ * ba sọc vàng ngả về phía lái ở nửa mũi (sọc to mang huy hiệu), biển số đỏ "HQ 14-01-09" chữ trắng ở mũi,
+ * chữ trắng giãn cách "HẢI QUAN VIỆT NAM / VIETNAM CUSTOMS" ở nửa lái; lỗ thoát nước, lỗ neo, ố muối nhẹ.
  * @param {number} side +1 mạn phải, -1 mạn trái (mạn trái đảo trục để chữ không bị ngược).
  */
 function hullTexture(side) {
-  const W = 3072, H = 576, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const W = 4096, H = 768, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const X = x => (side > 0 ? (x - L0) / LEN : 1 - (x - L0) / LEN) * W;
   const Y = y => (1 - (y - YMIN) / (YMAX - YMIN)) * H;
   const PX = W / LEN;
   const rnd = vr; // ngẫu nhiên riêng cho đồ hoạ: không làm xê dịch bố cục màn chơi
-  // Nước sơn tàu Hải quan: vỏ trắng, dải xanh đậm chạy xiên từ mũi, viền vàng mảnh; đường nước xanh đậm, đáy đỏ chống hà.
   const grd = g.createLinearGradient(0, 0, 0, H);
-  grd.addColorStop(0, '#f7f8f9'); grd.addColorStop(0.7, '#e9edf0'); grd.addColorStop(1, '#d9dfe4');
+  grd.addColorStop(0, '#1d2767'); grd.addColorStop(0.55, '#161e55'); grd.addColorStop(1, '#10173f');
   g.fillStyle = grd; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#8e2420'; g.fillRect(0, Y(-0.02), W, H);
-  g.fillStyle = '#0f2552'; g.fillRect(0, Y(0.32), W, Y(-0.02) - Y(0.32));
-  g.fillStyle = '#e9edf0'; g.fillRect(0, Y(0.36), W, Y(0.32) - Y(0.36));
-  g.strokeStyle = '#0f2552'; g.lineWidth = 10; g.beginPath();
-  for (let x = L0; x <= L1; x += 0.1) { const px = X(x), py = Y(deckY(x) - 0.06); x === L0 ? g.moveTo(px, py) : g.lineTo(px, py); }
-  g.stroke();
-  // dải xanh xiên (đặc trưng tàu thực thi pháp luật): bản rộng xanh đậm + hai chỉ vàng mảnh song song
-  const band = (x0, w, col) => {
-    const lean = 1.15, top = deckY(x0) - 0.14;
-    g.fillStyle = col; g.beginPath();
-    g.moveTo(X(x0), Y(0.36)); g.lineTo(X(x0 + w), Y(0.36));
-    g.lineTo(X(x0 + w - lean), Y(top)); g.lineTo(X(x0 - lean), Y(top)); g.closePath(); g.fill();
+  g.fillStyle = '#8e2420'; g.fillRect(0, Y(-0.02), W, H);           // đáy đỏ chống hà
+  g.fillStyle = '#c62f24'; g.fillRect(0, Y(0.1), W, Y(-0.02) - Y(0.1)); // chỉ đỏ đường nước
+  // ba sọc vàng: ngả về phía lái ở mép trên (như ảnh mẫu); sọc to mang huy hiệu
+  const lean = side * 0; // giữ hướng ngả theo trục x của thân tàu (không phụ thuộc mạn)
+  const stripe = (x0, w) => {
+    const top = deckY(x0) - 0.1, bot = 0.12, rake = 0.22 * (top - bot);
+    g.fillStyle = '#f5c518'; g.beginPath();
+    g.moveTo(X(x0), Y(bot)); g.lineTo(X(x0 + w), Y(bot)); g.lineTo(X(x0 + w - rake + lean), Y(top)); g.lineTo(X(x0 - rake + lean), Y(top)); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(120,80,0,0.35)'; g.lineWidth = 3; g.stroke();
   };
-  band(4.05, 1.25, '#0f2552'); band(5.45, 0.16, '#f2b705'); band(5.75, 0.5, '#1c5fae');
-  const ex = X(3.6), ey = Y(0.95), r = 0.34 * PX;
-  g.fillStyle = '#e0b43a'; g.beginPath(); g.arc(ex, ey, r, 0, 7); g.fill();
-  g.fillStyle = '#b71c1c'; g.beginPath(); g.arc(ex, ey, r * 0.8, 0, 7); g.fill();
-  g.fillStyle = '#ffd54a'; g.beginPath();
-  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.25 : r * 0.6; g.lineTo(ex + Math.cos(a) * rr, ey + Math.sin(a) * rr); }
-  g.closePath(); g.fill();
-  // lỗ thoát nước mạn + lỗ neo
-  g.fillStyle = 'rgba(20,28,40,0.85)';
+  stripe(5.0, 0.95); stripe(4.45, 0.36); stripe(3.92, 0.36);
+  drawHuyHieu(g, X(5.38), Y(0.95), 0.36 * PX);
+  // lỗ thoát nước mạn + lỗ neo (viền thép)
+  g.fillStyle = 'rgba(6,8,20,0.9)';
   for (let x = -9.6; x < 3; x += 2.2) { const y = deckY(x) - 0.3; g.beginPath(); g.roundRect(X(x) - 0.2 * PX, Y(y + 0.07), 0.4 * PX, 0.14 * PX, 6); g.fill(); }
-  { const hx2 = X(9.25), hy2 = Y(deckY(9.25) - 0.45); g.beginPath(); g.ellipse(hx2, hy2, 0.2 * PX, 0.15 * PX, 0, 0, 7); g.fill(); g.strokeStyle = '#8a96a3'; g.lineWidth = 7; g.stroke(); }
-  // dấu vết sử dụng: ố nước mặn trên nền trắng, gỉ chảy từ lỗ thoát nước, vệt bẩn sát đường nước
-  const dirt = g.createLinearGradient(0, Y(0.9), 0, Y(0.36));
-  dirt.addColorStop(0, 'rgba(90,80,60,0)'); dirt.addColorStop(1, 'rgba(90,82,60,0.22)');
-  g.fillStyle = dirt; g.fillRect(0, Y(0.9), W, Y(0.36) - Y(0.9));
-  for (let i = 0; i < 70; i++) {
-    const x = L0 + 0.5 + rnd() * (LEN - 1.5), top = Y(deckY(x) - 0.12), len = (0.25 + rnd() * 0.9) * PX, w = 1 + rnd() * 2.5;
-    const gr = g.createLinearGradient(0, top, 0, top + len);
-    gr.addColorStop(0, `rgba(${120 + rnd() * 40 | 0},${70 + rnd() * 20 | 0},40,${(0.08 + rnd() * 0.14).toFixed(2)})`); gr.addColorStop(1, 'rgba(120,70,40,0)');
-    g.fillStyle = gr; g.fillRect(X(x), top, w, len);
-  }
-  for (let i = 0; i < 1800; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '40,50,60'},${(0.01 + rnd() * 0.02).toFixed(3)})`; g.fillRect(rnd() * W, rnd() * H, 4 + rnd() * 30, 2 + rnd() * 12); }
-  const hx = X(8.2), hy = Y(deckY(8.2) - 0.55);
-  g.fillStyle = '#0f2552'; g.font = `900 ${0.3 * PX}px "Be Vietnam Pro", Arial, Helvetica, sans-serif`;
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('HQ 14-01-09', hx, hy + 2);
-  const spaced = (txt, cx, cy, size, gap) => {
-    g.font = `bold ${size}px "Arial Black", Arial, Helvetica, sans-serif`;
+  { const hx2 = X(9.25), hy2 = Y(deckY(9.25) - 0.45); g.beginPath(); g.ellipse(hx2, hy2, 0.2 * PX, 0.15 * PX, 0, 0, 7); g.fill(); g.strokeStyle = '#8a96a3'; g.lineWidth = 8; g.stroke(); }
+  // biển số đỏ ở mũi
+  { const bx = X(7.7), by = Y(deckY(7.7) - 0.62), bw = 1.55 * PX, bh = 0.34 * PX;
+    g.fillStyle = '#c8102e'; g.fillRect(bx - bw / 2, by - bh / 2, bw, bh); g.strokeStyle = '#fff'; g.lineWidth = 4; g.strokeRect(bx - bw / 2 + 6, by - bh / 2 + 6, bw - 12, bh - 12);
+    g.fillStyle = '#fff'; g.font = `900 ${0.25 * PX}px "Be Vietnam Pro", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('HQ 14-01-09', bx, by + 3); }
+  // chữ trắng giãn cách ở nửa lái
+  const spaced = (txt, cx, cy, size, gap, weight = 900) => {
+    g.font = `${weight} ${size}px "Be Vietnam Pro", "Arial Black", Arial, sans-serif`;
     const ws = [...txt].map(ch => g.measureText(ch).width + gap);
     let x = cx - ws.reduce((a, b) => a + b, 0) / 2;
-    g.textAlign = 'left';
+    g.textAlign = 'left'; g.textBaseline = 'middle';
     [...txt].forEach((ch, i) => { g.fillText(ch, x, cy); x += ws[i]; });
   };
-  g.fillStyle = '#0f2552';
-  spaced('HẢI QUAN VIỆT NAM', X(-4.6), Y(1.12), 0.46 * PX, 0.16 * PX);
-  g.fillStyle = '#1c5fae';
-  spaced('VIETNAM CUSTOMS', X(-4.6), Y(0.64), 0.27 * PX, 0.11 * PX);
+  g.fillStyle = '#f4f6fa';
+  spaced('HẢI QUAN VIỆT NAM', X(-5.0), Y(1.02), 0.4 * PX, 0.42 * PX);
+  spaced('VIETNAM CUSTOMS', X(-4.4), Y(0.6), 0.21 * PX, 0.2 * PX, 800);
+  // ố muối nhẹ + vệt chảy từ lỗ thoát nước (sơn còn mới, chỉ phớt nhẹ — ảnh mẫu tàu rất sạch)
+  for (let i = 0; i < 60; i++) {
+    const x = L0 + 0.5 + rnd() * (LEN - 1.5), top = Y(deckY(x) - 0.12), len = (0.25 + rnd() * 0.8) * PX, w = 1 + rnd() * 2.5;
+    const gr = g.createLinearGradient(0, top, 0, top + len);
+    gr.addColorStop(0, `rgba(200,210,230,${(0.04 + rnd() * 0.06).toFixed(2)})`); gr.addColorStop(1, 'rgba(200,210,230,0)');
+    g.fillStyle = gr; g.fillRect(X(x), top, w, len);
+  }
+  for (let i = 0; i < 2400; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,10'},${(0.008 + rnd() * 0.015).toFixed(3)})`; g.fillRect(rnd() * W, rnd() * H, 4 + rnd() * 40, 2 + rnd() * 14); }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -428,17 +430,22 @@ const grimeTex = (() => {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.35, 0.35); return t;
 })();
 
+/**
+ * Vật liệu tàu theo ảnh mẫu HQ 14-01-09: thượng tầng xanh da trời bóng, thân xanh than bóng, lan can xanh,
+ * mái che bạt đen, khung cửa sổ trắng. Lớp phủ bóng (clearcoat) cao + độ nhám thấp để sơn phản chiếu bầu trời
+ * như sơn tàu mới (lệnh HT 05/12/2026: "thêm các lớp sơn bóng … để tàu nhìn đẹp và sắc nét hơn").
+ */
 const MAT = {
-  frame: new THREE.MeshStandardMaterial({ color: 0x24324a, roughness: 0.4, metalness: 0.3 }),
-  // thượng tầng sơn trắng (trước đây xanh lơ — chủ game chê); giữ tên "blue" để không phải đổi mọi chỗ dùng
-  blue: new THREE.MeshPhysicalMaterial({ color: 0xf1f3f5, roughness: 0.42, roughnessMap: grimeTex, metalness: 0.05, clearcoat: 0.6, clearcoatRoughness: 0.16 }),
-  white: new THREE.MeshPhysicalMaterial({ color: 0xeef1f3, roughness: 0.5, roughnessMap: grimeTex, clearcoat: 0.5, clearcoatRoughness: 0.2 }),
-  navy: new THREE.MeshPhysicalMaterial({ color: 0x0d1a3c, roughness: 0.35, metalness: 0.15, clearcoat: 0.7, clearcoatRoughness: 0.12 }),
-  deck: new THREE.MeshStandardMaterial({ color: 0x6f7f78, roughness: 0.9, roughnessMap: grimeTex }),
-  steel: new THREE.MeshStandardMaterial({ color: 0xc9d3dc, roughness: 0.25, metalness: 1 }),
-  railBlue: new THREE.MeshStandardMaterial({ color: 0xd9e0e6, roughness: 0.28, metalness: 0.75 }), // lan can inox
+  frame: new THREE.MeshStandardMaterial({ color: 0x2a3a5a, roughness: 0.4, metalness: 0.3 }),
+  winFrame: new THREE.MeshPhysicalMaterial({ color: 0xf3f6f8, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.1 }),
+  blue: new THREE.MeshPhysicalMaterial({ color: 0x3f9de6, roughness: 0.32, roughnessMap: grimeTex, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.07, envMapIntensity: 1.15 }),
+  white: new THREE.MeshPhysicalMaterial({ color: 0xf1f4f6, roughness: 0.4, roughnessMap: grimeTex, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
+  navy: new THREE.MeshPhysicalMaterial({ color: 0x161e55, roughness: 0.3, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.1 }),
+  deck: new THREE.MeshStandardMaterial({ color: 0x5f7389, roughness: 0.85, roughnessMap: grimeTex }),
+  steel: new THREE.MeshStandardMaterial({ color: 0xc9d3dc, roughness: 0.22, metalness: 1 }),
+  railBlue: new THREE.MeshPhysicalMaterial({ color: 0x2f86d6, roughness: 0.3, metalness: 0.2, clearcoat: 0.9, clearcoatRoughness: 0.1 }), // lan can sơn xanh như ảnh mẫu
   black: new THREE.MeshStandardMaterial({ color: 0x14181d, roughness: 0.7 }),
-  roof: new THREE.MeshPhysicalMaterial({ color: 0x0f2552, roughness: 0.45, clearcoat: 0.5, clearcoatRoughness: 0.2 }),
+  roof: new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.85 }), // mái che bạt đen
   rubber: new THREE.MeshStandardMaterial({ color: 0x101215, roughness: 0.9 }),
   glass: new THREE.MeshPhysicalMaterial({ color: 0x0a121b, roughness: 0.03, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6, emissive: 0xffc27a, emissiveIntensity: 0 }),
   win: new THREE.MeshPhysicalMaterial({ color: 0x0b141e, roughness: 0.04, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6, emissive: 0xffcf8a, emissiveIntensity: 0 }),
@@ -473,7 +480,7 @@ function hullHalf(side) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   const gc = toCreasedNormals(g, 0.45); // giữ cạnh sống hông sắc, phần cong còn lại mượt
-  const m = new THREE.MeshPhysicalMaterial({ map: hullTexture(side), normalMap: plateNormal, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.42, roughnessMap: grimeTex, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.15 });
+  const m = new THREE.MeshPhysicalMaterial({ map: hullTexture(side), normalMap: plateNormal, normalScale: new THREE.Vector2(0.22, 0.22), roughness: 0.3, roughnessMap: grimeTex, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.1 });
   return add(new THREE.Mesh(gc, m));
 }
 hullHalf(1); hullHalf(-1);
@@ -510,7 +517,7 @@ MAT.deck.map = deckTex; MAT.deck.bumpMap = deckTex; MAT.deck.bumpScale = 1.5;
   const x = L0, pts = [];
   for (let j = 0; j <= 16; j++) { const [y, z] = hullPt(x, j / 16, 1); pts.push(new THREE.Vector2(z * 1.01, y)); }
   for (let j = 16; j >= 0; j--) { const [y, z] = hullPt(x, j / 16, -1); pts.push(new THREE.Vector2(z * 1.01, y)); }
-  const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)), MAT.white.clone()); m.material.side = THREE.DoubleSide;
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)), MAT.navy.clone()); m.material.side = THREE.DoubleSide;
   m.rotation.y = Math.PI / 2; add(m, x, 0, 0);
 }
 // gờ chắn va (rub rail) chạy dọc mạn ngay dưới mép boong
@@ -524,7 +531,7 @@ const BW0 = 2.4; // lan can ống từ đuôi tới đây, phía trước là m�
 const bwH = x => 0.95 * smooth(BW0, BW0 + 1.6, x);
 const bwZ = (x, h) => { const w = halfW(x) * 1.02; return w + h * 0.16 * smooth(BW0, 9, x) * Math.min(1, w / 0.6); };
 {
-  const mat = MAT.white.clone(); mat.side = THREE.DoubleSide;
+  const mat = MAT.navy.clone(); mat.side = THREE.DoubleSide;
   for (const sd of [1, -1]) {
     const pos = [], idx = [], NS = 70, cap = [];
     for (let i = 0; i <= NS; i++) {
@@ -535,9 +542,9 @@ const bwZ = (x, h) => { const w = halfW(x) * 1.02; return w + h * 0.16 * smooth(
     for (let i = 0; i < NS; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     add(new THREE.Mesh(g, mat));
-    add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cap), 120, 0.055, 8), MAT.navy));
+    add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cap), 120, 0.055, 8), MAT.railBlue));
     // gân tăng cứng mặt trong + lỗ luồn dây (khung bầu dục)
-    for (let x = BW0 + 1.2; x < 10; x += 0.9) { const h = bwH(x); const st = add(box(0.06, h, 0.1, MAT.white), x, deckY(x) + h / 2, sd * (bwZ(x, h / 2) - 0.07)); st.rotation.x = -sd * 0.16; }
+    for (let x = BW0 + 1.2; x < 10; x += 0.9) { const h = bwH(x); const st = add(box(0.06, h, 0.1, MAT.navy), x, deckY(x) + h / 2, sd * (bwZ(x, h / 2) - 0.07)); st.rotation.x = -sd * 0.16; }
     const cx = 8.6, ch = add(new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.045, 8, 20), MAT.steel), cx, deckY(cx) + 0.55, sd * (bwZ(cx, 0.55) + 0.01));
     ch.scale.set(1.5, 1, 1); ch.rotation.x = -sd * 0.16;
   }
@@ -580,14 +587,14 @@ const H1 = { y0: 1.35, half: 2.2, tum: 0.04 }, H2 = { y0: 3.3, half: 1.9, tum: 0
 const sideZ = (H, y) => H.half * (1 - H.tum * (y - H.y0));
 prism([[-6.6, 1.35], [2.8, 1.35], [2.1, 3.3], [-6.6, 3.3]], 4.4, MAT.blue, 0.07, H1.y0, H1.tum);
 prism([[-3.6, 3.3], [2.0, 3.3], [1.2, 4.7], [-3.6, 4.7]], 3.8, MAT.blue, 0.07, H2.y0, H2.tum);
-prism([[-3.7, 4.7], [1.3, 4.7], [1.25, 4.82], [-3.7, 4.82]], 2 * sideZ(H2, 4.7) + 0.1, MAT.navy, 0.03);
+prism([[-3.7, 4.7], [1.3, 4.7], [1.25, 4.82], [-3.7, 4.82]], 2 * sideZ(H2, 4.7) + 0.1, MAT.blue, 0.03);
 // mái hắt nắng trên kính lái, gờ mép nóc thượng tầng dưới, sọc xanh đậm + chỉ vàng chạy dọc chân thượng tầng
-add(box(0.75, 0.05, 2 * sideZ(H2, 4.7) + 0.2, MAT.navy), 1.5, 4.76, 0).rotation.z = -0.14;
-prism([[-6.65, 3.3], [2.12, 3.3], [2.08, 3.38], [-6.65, 3.38]], 2 * sideZ(H1, 3.3) + 0.08, MAT.navy, 0.025);
+add(box(0.75, 0.05, 2 * sideZ(H2, 4.7) + 0.2, MAT.blue), 1.5, 4.76, 0).rotation.z = -0.14;
+prism([[-6.65, 3.3], [2.12, 3.3], [2.08, 3.38], [-6.65, 3.38]], 2 * sideZ(H1, 3.3) + 0.08, MAT.blue, 0.025);
 for (const s of [1, -1]) {
   const t = -s * Math.atan(H1.tum * H1.half);
-  add(box(9.25, 0.16, 0.02, MAT.navy), -1.95, 1.66, s * (sideZ(H1, 1.66) + 0.075)).rotation.x = t;
-  add(box(9.25, 0.04, 0.02, new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.4 })), -1.95, 1.52, s * (sideZ(H1, 1.52) + 0.075)).rotation.x = t;
+  // ảnh mẫu: thượng tầng một màu xanh da trời; chỉ có huy hiệu + biển số đỏ ở vách bên (vẽ ở mục decal phía dưới)
+  void t;
 }
 /**
  * Vân kính cửa sổ vẽ bằng canvas: trời phản chiếu sáng ở mép trên, tối dần xuống dưới, một vệt loá xiên.
@@ -650,11 +657,29 @@ for (const s of [1, -1]) {
   // phao tròn treo ngoài lan can
   for (const x of [-9.9, -4.6]) add(new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.075, 10, 28), MAT.buoy), x, deckY(x) + 0.55, s * (halfW(x) + 0.09));
 }
+// huy hiệu + biển số đỏ "HQ 14-01-09" trên vách bên thượng tầng (như ảnh lễ thượng cờ tàu, kho tư liệu 2021)
+{
+  const decal = (w, h, paint) => {
+    const c = document.createElement('canvas'); c.width = Math.round(w * 400); c.height = Math.round(h * 400); paint(c.getContext('2d'), c.width, c.height);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return new THREE.MeshPhysicalMaterial({ map: t, transparent: true, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, polygonOffset: true, polygonOffsetFactor: -2 });
+  };
+  const emb = decal(0.6, 0.6, (g, w) => drawHuyHieu(g, w / 2, w / 2, w / 2 - 2));
+  const plate = decal(0.95, 0.26, (g, w, h) => { g.fillStyle = '#c8102e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+    g.fillStyle = '#fff'; g.font = `900 ${h * 0.56}px "Be Vietnam Pro", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('HQ 14-01-09', w / 2, h / 2 + 3); });
+  for (const s of [1, -1]) {
+    const tt = -s * Math.atan(H1.tum * H1.half);
+    for (const [m, w, h, x] of [[emb, 0.6, 0.6, -0.6], [plate, 0.95, 0.26, 0.32]]) {
+      const d = add(new THREE.Mesh(new THREE.PlaneGeometry(w, h), m), x, 1.95, s * (sideZ(H1, 1.95) + 0.032));
+      d.rotation.set(tt, s > 0 ? 0 : Math.PI, 0); d.castShadow = false;
+    }
+  }
+}
 // khung cửa kính bao quanh mọi ô kính
 for (const m of [...boat.children]) {
   if ((m.material !== MAT.glass && m.material !== MAT.win) || m.geometry.type !== 'BoxGeometry') continue; // chỉ ô kính chữ nhật
   const q = m.geometry.parameters, dims = [q.width, q.height, q.depth], thin = dims.indexOf(Math.min(...dims));
-  const f = new THREE.Mesh(new THREE.BoxGeometry(...dims.map((v, i) => i === thin ? v * 0.5 : v + 0.09)), MAT.frame);
+  const f = new THREE.Mesh(new THREE.BoxGeometry(...dims.map((v, i) => i === thin ? v * 0.5 : v + 0.11)), MAT.winFrame);
   f.position.copy(m.position); f.rotation.copy(m.rotation); boat.add(shadowy(f));
 }
 // thang lên nóc ở vách sau
@@ -681,11 +706,11 @@ function strut(a, b, r, mat, parent = boat) {
 }
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const poleX = y => -0.75 - 0.25 * (y - 4.82) / 4.55; // trụ chính từ nóc thượng tầng (4,82 m) lên đỉnh (9,37 m)
-strut(V3(-0.75, 4.82, 0), V3(-1.0, 9.37, 0), 0.085, MAT.white);
+strut(V3(-0.75, 4.82, 0), V3(-1.0, 9.37, 0), 0.085, MAT.railBlue);
 add(cyl(0.12, 0.14, 0.12, MAT.white, 14), -0.75, 4.88, 0);
 for (const s of [1, -1]) {
-  strut(V3(-2.35, 6.18, s * 1.05), V3(poleX(8.0) - 0.04, 8.0, s * 0.08), 0.055, MAT.white);
-  strut(V3(-2.0, 6.9, s * 0.83), V3(poleX(6.9) - 0.05, 6.9, 0), 0.028, MAT.white);
+  strut(V3(-2.35, 6.18, s * 1.05), V3(poleX(8.0) - 0.04, 8.0, s * 0.08), 0.055, MAT.railBlue);
+  strut(V3(-2.0, 6.9, s * 0.83), V3(poleX(6.9) - 0.05, 6.9, 0), 0.028, MAT.railBlue);
   add(box(0.22, 0.05, 0.22, MAT.white), -2.35, 6.2, s * 1.05);
 }
 // sàn ra-đa: mặt lưới thép, lan can vòng, giá đỡ chéo từ trụ
@@ -704,7 +729,7 @@ add(box(0.14, 0.22, 2.3, MAT.white), 0, 0.02, 0, radar);         // ăng-ten qu�
 add(box(0.03, 0.18, 2.24, MAT.navy), 0.08, 0.02, 0, radar);       // khe phát sóng
 add(box(0.2, 0.06, 0.3, MAT.white), -0.02, -0.12, 0, radar);
 // xà ngang + đèn hiệu + ăng-ten
-add(box(0.12, 0.1, 2.7, MAT.white), poleX(8.3) - 0.02, 8.3, 0);
+add(box(0.12, 0.1, 2.7, MAT.railBlue), poleX(8.3) - 0.02, 8.3, 0);
 for (const s of [1, -1]) {
   add(box(0.14, 0.2, 0.14, MAT.black), poleX(8.3) - 0.02, 8.18, s * 1.25);
   add(cyl(0.012, 0.025, 1.8, MAT.white, 6), poleX(8.3) - 0.02, 9.25, s * 1.3);
@@ -747,17 +772,68 @@ const MATP = {
   vest: new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.6 }), camo: new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.9 }),
   skin: new THREE.MeshStandardMaterial({ color: 0xc89474, roughness: 0.7 }), cap: new THREE.MeshStandardMaterial({ color: 0x3d4430, roughness: 0.9 }),
 };
+/**
+ * Thuỷ thủ mặc rằn ri + áo phao đứng mũi tàu (như ảnh mẫu). Có KHỚP để cử động (lệnh HT 05/12/2026 "thuỷ thủ bắn phải cử động cho thật"):
+ * thân (torso, xoay quanh hông) chứa đầu, mũ, hai tay (xoay quanh vai). Trạng thái hoạt hoạ trong userData:
+ * aim 0..1 (giương súng), kick (giật khi bắn), binoc (đang cầm ống nhòm), look (góc quay đầu). Hoạt hoạ ở animSailors().
+ * @param {number} x @param {number} z vị trí trên boong. @param {number} ry hướng đứng. @param {boolean} binoc cầm ống nhòm.
+ */
 function sailor(x, z, ry, binoc) {
   const g = new THREE.Group();
-  const cap = (r, l, m, px, py, pz, rz = 0) => { const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 10), m); c.position.set(px, py, pz); c.rotation.z = rz; g.add(shadowy(c)); return c; };
-  cap(0.085, 0.62, MATP.camo, 0, 0.42, 0.11); cap(0.085, 0.62, MATP.camo, 0, 0.42, -0.11);
-  cap(0.2, 0.42, MATP.vest, 0, 1.12, 0);
-  for (const sz of [1, -1]) binoc ? cap(0.062, 0.42, MATP.camo, 0.2, 1.42, sz * 0.2, -1.25) : cap(0.062, 0.5, MATP.camo, 0, 1.05, sz * 0.27, 0.06 * sz);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), MATP.skin); head.position.set(0, 1.56, 0); g.add(shadowy(head));
-  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.13, 0.09, 16), MATP.cap); hat.position.set(0, 1.67, 0); g.add(shadowy(hat));
-  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.015, 0.2), MATP.cap); brim.position.set(0.13, 1.63, 0); g.add(brim);
-  if (binoc) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.18), MAT.black); b.position.set(0.17, 1.55, 0); g.add(b); }
-  g.position.set(x, deckY(x) - 0.02, z); g.rotation.y = ry; boat.add(g); return g;
+  const capM = (r, l, m) => shadowy(new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 12), m));
+  // chân
+  for (const sz of [0.11, -0.11]) { const l = capM(0.085, 0.62, MATP.camo); l.position.set(0, 0.42, sz); g.add(l); const boot = shadowy(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.12), MAT.black)); boot.position.set(0.04, 0.05, sz); g.add(boot); }
+  const torso = new THREE.Group(); torso.position.y = 0.8; g.add(torso);
+  const body = capM(0.2, 0.42, MATP.vest); body.position.y = 0.32; torso.add(body);
+  const collar = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.08, 12), MATP.camo)); collar.position.y = 0.66; torso.add(collar);
+  const headG = new THREE.Group(); headG.position.y = 0.76; torso.add(headG);
+  const head = shadowy(new THREE.Mesh(new THREE.SphereGeometry(0.115, 18, 14), MATP.skin)); head.position.y = 0; headG.add(head);
+  const hat = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.13, 0.09, 18), MATP.cap)); hat.position.y = 0.11; headG.add(hat);
+  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.015, 0.2), MATP.cap); brim.position.set(0.13, 0.07, 0); headG.add(brim);
+  const arms = [];
+  for (const sz of [1, -1]) {
+    const sh = new THREE.Group(); sh.position.set(0, 0.55, sz * 0.27); torso.add(sh);
+    const arm = capM(0.062, 0.46, MATP.camo); arm.position.y = -0.27; sh.add(arm);
+    const hand = shadowy(new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), MATP.skin)); hand.position.y = -0.55; sh.add(hand);
+    arms.push(sh);
+  }
+  let bino = null;
+  if (binoc) { bino = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.18), MAT.black); bino.position.set(0.17, -0.01, 0); headG.add(bino); }
+  g.position.set(x, deckY(x) - 0.02, z); g.rotation.y = ry; boat.add(g);
+  g.userData = { torso, headG, arms, bino, binoc, aim: 0, kick: 0, look: 0, lookTo: 0, lookT: 0, ph: vr() * 6, binoT: vr() * 8 };
+  return g;
+}
+/**
+ * Hoạt hoạ thuỷ thủ mỗi khung hình: thở (thân phập phồng), lắc theo sóng, quay đầu nhìn quanh; khi có mục tiêu thì
+ * giương súng (hai tay đưa ra trước, tì vai), mỗi phát bắn thân giật lùi + vai giật lên rồi về; người cầm ống nhòm
+ * lúc rảnh thỉnh thoảng đưa ống nhòm lên quan sát.
+ * @param {number} dt giây. @param {number} t thời gian (giây). @param {number} roll độ lắc ngang tàu (rad).
+ */
+function animSailors(dt, t, roll) {
+  for (const s of SAILORS) {
+    const u = s.userData, k = 1 - Math.exp(-dt * 7);
+    u.aimS = (u.aimS || 0) + ((u.aim || 0) - (u.aimS || 0)) * k;
+    u.kick = Math.max(0, (u.kick || 0) - dt * 9);
+    // ống nhòm: lúc không giương súng, cứ 6–14 giây đưa lên 3–5 giây
+    u.binoT -= dt; if (u.binoT < 0) { u.binoUp = !u.binoUp; u.binoT = u.binoUp ? 3 + vr() * 2 : 6 + vr() * 8; }
+    const bino = u.binoc && u.binoUp && u.aimS < 0.2 ? 1 : 0; u.binoS = (u.binoS || 0) + (bino - (u.binoS || 0)) * k;
+    // quay đầu nhìn quanh khi rảnh
+    u.lookT -= dt; if (u.lookT < 0) { u.lookTo = (vr() - 0.5) * 1.1; u.lookT = 1.5 + vr() * 3; }
+    u.look += ((u.aimS > 0.3 ? 0 : u.lookTo) - u.look) * (1 - Math.exp(-dt * 3));
+    const br = Math.sin(t * 1.7 + u.ph);
+    u.torso.position.y = 0.8 + br * 0.006 - u.kick * 0.01;
+    u.torso.rotation.z = -0.06 * u.aimS + u.kick * 0.07 + br * 0.01;   // tì súng hơi cúi người ra trước, giật lùi khi bắn
+    u.torso.rotation.x = -roll * 0.6 + Math.sin(t * 0.9 + u.ph) * 0.02; // giữ thăng bằng ngược độ lắc tàu
+    u.headG.rotation.y = u.look; u.headG.rotation.z = -0.1 * u.binoS;
+    const [aR, aL] = u.arms; // aR: vai mạn phải (+z) — tay bóp cò; aL: tay đỡ ốp lót
+    const down = 0.08, aimR = 1.35, aimL = 1.55, up = 2.45;
+    aR.rotation.z = down + (aimR - down) * u.aimS + (up - down) * u.binoS * (1 - u.aimS) + u.kick * 0.18;
+    aL.rotation.z = down + (aimL - down) * u.aimS + (up - down) * u.binoS * (1 - u.aimS) + u.kick * 0.18;
+    aR.rotation.x = -0.25 * u.aimS - 0.35 * u.binoS + 0.05 * Math.sin(t * 1.3 + u.ph) * (1 - u.aimS);
+    aL.rotation.x = 0.5 * u.aimS + 0.35 * u.binoS - 0.05 * Math.sin(t * 1.3 + u.ph) * (1 - u.aimS);
+    if (u.bino) u.bino.visible = u.binoS > 0.5;
+    if (u.rifle) { u.rifle.rotation.z = -0.9 * (1 - u.aimS) + u.kick * 0.22; u.rifle.rotation.y = 0.35 * (1 - u.aimS); u.rifle.position.set(0.22 - 0.06 * (1 - u.aimS) - u.kick * 0.04, 0.53 - 0.16 * (1 - u.aimS), -0.06); }
+  }
 }
 // bản 3: ba thuỷ thủ này cầm tiểu liên khi vớt được "Súng tiểu liên chiến sĩ" (chien-dau.js)
 const SAILORS = [sailor(7.4, 0.75, 0.25, true), sailor(6.6, -0.4, -0.12, true), sailor(5.6, 1.0, 0.5, false)];
@@ -855,7 +931,7 @@ const smokeMat = new THREE.ShaderMaterial({
   fragmentShader: `varying float vA; varying float vR; uniform vec3 uCol;
     void main(){ vec2 q=gl_PointCoord-.5; float d=length(q);
       float puff=.75+.25*sin(atan(q.y,q.x)*5.+vR*20.)*smoothstep(.1,.45,d);
-      float a=smoothstep(.5,.1,d*puff)*vA; if(a<.004) discard; gl_FragColor=vec4(uCol*(.85+.3*(.5-q.y)),a); }`,
+      float a=(1.-smoothstep(.1,.5,d*puff))*vA; /* ngưỡng smoothstep phải tăng dần: smoothstep(.5,.1,x) không xác định theo chuẩn GLSL → NaN → ô vuông đen (05/12/2026) */ if(a<.004) discard; gl_FragColor=vec4(uCol*(.85+.3*(.5-q.y)),a); }`,
 });
 const smoke = new THREE.Points(sGeo, smokeMat); smoke.frustumCulled = false; scene.add(smoke);
 /** Nhả một cụm khói tại điểm (lx, ly, lz) theo khung tàu; khói đứng yên trong không gian nên tự kéo thành vệt sau lái. */
@@ -874,7 +950,7 @@ function updateSmoke(dt, thr) {
     sLife[i] += dt; const j = i * 3, fr = sLife[i] / sMax[i];
     sVel[j + 1] *= Math.exp(-dt * 0.6); sVel[j] += 0.35 * dt; sVel[j + 2] += 0.2 * dt; // gió nhẹ
     sPos[j] += sVel[j] * dt; sPos[j + 1] += sVel[j + 1] * dt; sPos[j + 2] += sVel[j + 2] * dt;
-    sA[i] = Math.min(1, sLife[i] * 5) * Math.pow(1 - fr, 1.6) * (0.16 + 0.2 * thr);
+    sA[i] = Math.min(1, sLife[i] * 5) * Math.pow(Math.max(0, 1 - fr), 1.6) * (0.16 + 0.2 * thr); // max(0,…): hạt vừa quá tuổi cho 1−fr < 0 → Math.pow ra NaN → ô vuông đen (05/12/2026)
     sSz[i] = 0.6 + fr * (3.2 + thr * 2.5);
   }
   sGeo.attributes.position.needsUpdate = sGeo.attributes.aAlpha.needsUpdate = sGeo.attributes.aSize.needsUpdate = true;
@@ -1820,11 +1896,14 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uAmt: { value: 1 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uAmt: { value: 1 }, uPx: { value: new THREE.Vector2(1 / innerWidth, 1 / innerHeight) }, uSharp: { value: 0.45 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uAmt; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uAmt, uSharp; uniform vec2 uPx; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+uTime)*43758.5453); }
-    void main(){ vec2 off=(vUv-.5)*.0028*uAmt; vec3 c=vec3(texture2D(tDiffuse,vUv+off).r, texture2D(tDiffuse,vUv).g, texture2D(tDiffuse,vUv-off).b);
+    void main(){ vec2 off=(vUv-.5)*.0011*uAmt; vec3 c=vec3(texture2D(tDiffuse,vUv+off).r, texture2D(tDiffuse,vUv).g, texture2D(tDiffuse,vUv-off).b);
+      // làm nét (unsharp mask nhẹ): trừ trung bình 4 điểm lân cận — viền tàu, chữ, lan can sắc hơn
+      vec3 bl=(texture2D(tDiffuse,vUv+vec2(uPx.x,0.)).rgb+texture2D(tDiffuse,vUv-vec2(uPx.x,0.)).rgb+texture2D(tDiffuse,vUv+vec2(0.,uPx.y)).rgb+texture2D(tDiffuse,vUv-vec2(0.,uPx.y)).rgb)*.25;
+      c+=(texture2D(tDiffuse,vUv).rgb-bl)*uSharp;
       float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,1.+.1*uAmt);
       c=mix(c, c*c*(3.-2.*c), .18*uAmt);
       // tách tông kiểu phim: vùng tối ngả xanh ngọc, vùng sáng ngả vàng ấm (nhẹ, không làm lệch màu da/cờ)
@@ -1832,7 +1911,7 @@ const grade = new ShaderPass({
       c+=uAmt*(vec3(-.010,.006,.016)*(1.-smoothstep(0.,.45,L2)) + vec3(.02,.008,-.016)*smoothstep(.5,1.,L2));
       c=max(c,vec3(0.));
       float d=distance(vUv,vec2(.5)); c*=mix(1., mix(1.,.74,smoothstep(.35,.9,d)), uAmt);
-      c+= (h(vUv*800.)-.5)*.022*uAmt;
+      c+= (h(vUv*800.)-.5)*.010*uAmt;
       gl_FragColor=vec4(c,1.); }`,
 });
 composer.addPass(grade);
@@ -2099,7 +2178,7 @@ const waveLocal = (lx, lz) => { const c = Math.cos(ship.head), s = Math.sin(ship
 // ---------- Hải chiến Hắc Long (bản 3) — toàn bộ phần mới nằm trong chien-dau.js ----------
 const CD = initHaiChien({
   scene, camera, renderer, boat, ship, fwd, shipVel, game, vessels, towers, cam, keys, isMobile, QS,
-  waveH: (x, z) => waveH(x, z, t, S.amp), emitW, toast, vesselHull, shadowy, deckY, sailors: SAILORS,
+  waveH: (x, z) => waveH(x, z, t, S.amp), emitW, toast, vesselHull, shadowy, deckY, halfW, sailors: SAILORS,
   getAudio: () => audio, soundOn: () => soundOn, win, gaChoi: GA_CHOI,
   baseDist: () => truSo.dist(ship.pos.x, ship.pos.z),
   /** Kéo tàu về cầu cảng trụ sở (hồi sinh ở chế độ vô tận). */
@@ -2287,6 +2366,7 @@ function frame(fixed) {
     const lean = Math.max(-0.16, Math.min(0.16, ship.yawRate * ship.v * 0.03));
     boat.position.set(ship.pos.x, bob.y - 0.05 - 0.12 * smooth(2, 9, sp) + 0.1 * smooth(9, 16, sp), ship.pos.z);
     boat.rotation.set(bob.r - lean, ship.head, bob.p + trim);
+    animSailors(dt, t, bob.r - lean);
     boat.updateMatrixWorld();
   }
   const slam = Math.max(0, -(bob.p - lastP) / Math.max(dt, 1e-3)) * 25; lastP = bob.p;
@@ -2478,7 +2558,11 @@ function fitModel(root, { len, h, rotY = 0, yMin = 0 }) {
   }
 })();
 
-window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot }; // để kiểm thử tự động
+window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot,
+  // chỉ để kiểm thử: vật thể dưới điểm ảnh (px, py)
+  pickAt: (px, py) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px / innerWidth * 2 - 1, -py / innerHeight * 2 + 1), camera);
+    const vis = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+    return rc.intersectObjects(scene.children, true).filter(h => vis(h.object)).slice(0, 4).map(h => `${h.object.type}:${h.object.geometry && h.object.geometry.type}:${h.object.material && (h.object.material.type + '#' + (h.object.material.color ? h.object.material.color.getHexString() : ''))}:${h.distance.toFixed(0)}:${h.object.parent && h.object.parent.name}:${h.point.x.toFixed(0)},${h.point.y.toFixed(0)},${h.point.z.toFixed(0)}`); } }; // để kiểm thử tự động
 /** Cầu nối chỉ dùng cho cửa sổ chơi thử OhMyGame: đọc nhanh trạng thái, không ảnh hưởng lối chơi. */
 globalThis.__OHMYGAME_PLAYTEST__ = {
   snapshot: () => ({ buoi: choice.t, thoiTiet: choice.w, started: !!game.started, over: !!game.over, caught: game.caught, checked: game.checked, score: game.score,
@@ -2492,5 +2576,5 @@ frame();
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.fov = fovFor(); camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); nanPass.uniforms.uPx.value.set(1 / innerWidth, 1 / innerHeight);
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); nanPass.uniforms.uPx.value.set(1 / innerWidth, 1 / innerHeight); grade.uniforms.uPx.value.set(1 / innerWidth, 1 / innerHeight);
 });

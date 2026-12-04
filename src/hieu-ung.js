@@ -81,7 +81,7 @@ class HeHat {
           gl_PointSize = clamp(raw, 0., 420.); vA = aAlpha * smoothstep(4., 22., -mv.z) * (1. - .75 * smoothstep(200., 600., raw)); vC = aColor; vR = aRot; }`,
       fragmentShader: `uniform sampler2D uMap; varying float vA, vR; varying vec3 vC;
         void main(){ vec2 p = gl_PointCoord - .5; float c = cos(vR), s = sin(vR); p = mat2(c, -s, s, c) * p + .5;
-          vec4 tx = texture2D(uMap, clamp(p, 0., 1.)); float a = tx.a * vA * smoothstep(.5, .36, length(gl_PointCoord - .5)); if (a < .004) discard;
+          vec4 tx = texture2D(uMap, clamp(p, 0., 1.)); float a = tx.a * vA * (1. - smoothstep(.36, .5, length(gl_PointCoord - .5))); if (a < .004) discard;
           gl_FragColor = vec4(vC * tx.rgb, a); }`,
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
@@ -111,7 +111,7 @@ class HeHat {
       this.pos[j] += this.vel[j] * dt; this.pos[j + 1] += this.vel[j + 1] * dt; this.pos[j + 2] += this.vel[j + 2] * dt;
       this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * Math.sqrt(fr);
       for (let q = 0; q < 3; q++) this.col[j + q] = this.c0[j + q] + (this.c1[j + q] - this.c0[j + q]) * fr;
-      this.alpha[i] = this.a0[i] * Math.min(1, this.life[i] * 12) * Math.pow(1 - fr, 1.4);
+      this.alpha[i] = this.a0[i] * Math.min(1, this.life[i] * 12) * Math.pow(Math.max(0, 1 - fr), 1.4);
       this.rot[i] += this.rv[i] * dt;
     }
     const a = this.geo.attributes;
@@ -288,7 +288,7 @@ export function createFx(ctx) {
         const sc = Math.max(0.01, b.r * (0.35 + 0.9 * Math.sqrt(f)));
         // máy quay ở sát/trong cầu lửa (rốc-két nổ trúng tàu ta) → cầu lửa phủ kín màn, bloom cháy trắng: mờ dần theo khoảng cách
         const near = THREE.MathUtils.smoothstep(b.s.position.distanceTo(camera.position), sc * 0.6, sc * 1.6);
-        b.s.material.opacity = b.t < 0 ? 0 : 0.8 * Math.pow(1 - f, 1.6) * near; b.s.scale.setScalar(sc);
+        b.s.material.opacity = b.t < 0 ? 0 : 0.8 * Math.pow(Math.max(0, 1 - f), 1.6) * near; b.s.scale.setScalar(sc);
         b.s.material.color.setRGB(3.5, 2.4 - f * 1.4, 1.4 - f * 1.2);
       }
       for (const r of rings) {

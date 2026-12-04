@@ -125,11 +125,70 @@ export function initHaiChien(ctx) {
   sh(put(box(1.2, 0.08, 0.7, M.olive), 0, -0.3, 0, rack));
   // tiểu liên cho 3 thuỷ thủ ở mũi
   const rifles = ctx.sailors.map(s => {
-    const r = new THREE.Group(); r.position.set(0.22, 1.33, -0.06); r.visible = false; s.add(r);
+    const r = new THREE.Group(); r.position.set(0.22, 0.53, -0.06); r.visible = false; (s.userData.torso || s).add(r); s.userData.rifle = r; // gắn vào thân để giật theo người
     put(box(0.26, 0.09, 0.05, M.olive), 0.02, -0.02, 0, r); put(alongX(cyl(0.018, 0.018, 0.5, M.gun, 8)), 0.38, 0.01, 0, r);
     put(box(0.06, 0.16, 0.04, M.gun), 0.22, -0.1, 0, r); s.userData.ry0 = s.rotation.y; return r;
   });
-  const showGuns = () => { mgBase.visible = me.wp.mg > 0; wBase.visible = me.wp.water > 0; lBase.visible = me.wp.missile; rifles.forEach(r => (r.visible = me.wp.smg > 0)); };
+  // ---------- Vật phẩm hiện lên thân tàu (lệnh HT 05/12/2026: "tàu ăn được vật phẩm nào thì vật phẩm đó hiển thị lên trên hình ảnh của tàu") ----------
+  // Mỗi món một nhóm hình gắn vào tàu, hiện theo mức đã vớt: giáp → tấm thép treo mạn; hoả lực → hòm đạn ở mũi;
+  // động cơ → vòi phun nước + ống xả mạ crôm; lái → cánh flap đuôi; thân tàu → đai cao su chắn va; radar → vòm radar lớn;
+  // bình chữa cháy / bộ sửa chữa / lựu đạn khói → bày đúng số lượng đang có; súng máy cấp II có tấm chắn, cấp III nòng đôi.
+  const GM = {
+    armor: new THREE.MeshPhysicalMaterial({ color: 0x4e565f, roughness: 0.38, metalness: 0.85, clearcoat: 0.4 }),
+    ammo: new THREE.MeshStandardMaterial({ color: 0x4f5a34, roughness: 0.75 }),
+    chrome: new THREE.MeshStandardMaterial({ color: 0xe6ebef, roughness: 0.12, metalness: 1 }),
+    yellow: new THREE.MeshPhysicalMaterial({ color: 0xf2b705, roughness: 0.35, clearcoat: 0.8 }),
+    rubber: new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.85 }),
+    ext: new THREE.MeshPhysicalMaterial({ color: 0xd81b1b, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08 }),
+  };
+  const gear = {};
+  const grp = (name) => { const g = new THREE.Group(); g.name = 'gear-' + name; g.visible = false; boat.add(g); return g; };
+  const dY = x => ctx.deckY(x), hw = x => (ctx.halfW ? ctx.halfW(x) : 2.9);
+  // giáp: 3 cặp tấm thép (mỗi cấp thêm một cặp) treo ngoài lan can boong sau + đinh tán
+  gear.armor = [0, 1, 2].map(k => { const g = grp('giap' + k); const x = -9.6 + k * 1.45;
+    for (const sd of [1, -1]) { const pl = sh(put(box(1.3, 0.72, 0.06, GM.armor), x, dY(x) + 0.5, sd * (hw(x) + 0.08), g));
+      for (const dx of [-0.55, 0.55]) for (const dy of [-0.28, 0.28]) put(cyl(0.025, 0.025, 0.03, M.gunL, 6), dx, dy, sd * 0.04, pl).rotation.x = Math.PI / 2; }
+    return g; });
+  // hoả lực: hòm đạn xanh rêu có chữ vàng trước buồng lái
+  gear.fire = [0, 1, 2, 3].map(k => { const g = grp('hl' + k); const x = 3.25 + (k % 2) * 0.55, z = (k < 2 ? 1 : -1) * 1.55;
+    sh(put(box(0.5, 0.3, 0.34, GM.ammo), x, dY(x) + 0.15, z, g)); put(box(0.3, 0.04, 0.02, GM.yellow), x, dY(x) + 0.2, z + Math.sign(z) * 0.175, g); return g; });
+  // động cơ: cấp 1 hai vòi phun nước ở vách đuôi; cấp 2 thêm hai ống xả crôm sau thượng tầng
+  gear.spd = [grp('dc1'), grp('dc2')];
+  for (const sd of [1, -1]) {
+    sh(put(alongX(cyl(0.28, 0.22, 0.7, GM.chrome, 18)), -11.25, 0.25, sd * 1.0, gear.spd[0])).rotation.z = Math.PI / 2;
+    put(alongX(cyl(0.2, 0.2, 0.02, M.hole, 16)), -11.6, 0.25, sd * 1.0, gear.spd[0]).rotation.z = Math.PI / 2;
+    sh(put(cyl(0.12, 0.14, 1.1, GM.chrome, 16), -6.3, 3.85, sd * 1.75, gear.spd[1])); put(cyl(0.13, 0.13, 0.05, M.hole, 16), -6.3, 4.41, sd * 1.75, gear.spd[1]);
+  }
+  // lái: hai cánh flap ở chân vách đuôi
+  gear.lai = grp('lai');
+  for (const sd of [1, -1]) sh(put(box(0.55, 0.05, 0.7, GM.armor), -11.25, -0.25, sd * 1.75, gear.lai)).rotation.z = 0.25;
+  // thân tàu: đai cao su chắn va chạy dọc hai mạn
+  gear.hull = grp('than');
+  for (const sd of [1, -1]) { const pts = []; for (let x = -10.6; x <= 9.6; x += 0.5) pts.push(new THREE.Vector3(x, dY(x) - 0.32, sd * (hw(x) * 1.03 + 0.07)));
+    sh(put(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, 0.1, 10), GM.rubber), 0, 0, 0, gear.hull)); }
+  // radar cải tiến: vòm radar lớn + mâm anten trên nóc
+  gear.radar = grp('radar');
+  sh(put(new THREE.Mesh(new THREE.SphereGeometry(0.62, 28, 20), M.white), -3.0, 5.6, -1.05, gear.radar)); sh(put(cyl(0.3, 0.36, 0.6, M.white, 18), -3.0, 5.1, -1.05, gear.radar));
+  // bình chữa cháy (đỏ) treo vách sau thượng tầng; bộ sửa chữa (hộp vàng) trên boong sau; ống phóng lựu đạn khói trên nóc
+  gear.ext = [0, 1, 2].map(k => { const g = grp('bcc' + k); sh(put(cyl(0.09, 0.09, 0.46, GM.ext, 14), -6.74, 1.78, -0.35 - k * 0.32, g)); put(cyl(0.03, 0.03, 0.08, M.gun, 8), -6.74, 2.05, -0.35 - k * 0.32, g); return g; });
+  gear.rep = [0, 1, 2].map(k => { const g = grp('sc' + k); const x = -10.3 + (k % 2) * 0.6, z = k < 2 ? -1.9 : 1.9; sh(put(box(0.5, 0.26, 0.3, GM.yellow), x, dY(x) + 0.13, z, g)); put(box(0.3, 0.04, 0.05, M.gun), x, dY(x) + 0.29, z, g); return g; });
+  gear.smoke = [grp('khoi')];
+  for (const sd of [1, -1]) for (let k = 0; k < 4; k++) { const t = sh(put(cyl(0.06, 0.06, 0.34, M.olive, 10), 0.9, 4.98, sd * (1.35 + k * 0.1), gear.smoke[0])); t.rotation.x = sd * 0.6; t.rotation.z = -0.4; }
+  // súng máy cấp II: tấm chắn đạn; cấp III: thêm nòng thứ hai
+  const mgShield = put(box(0.05, 0.55, 0.95, GM.armor), 0.32, 0.1, 0, mgYaw); sh(mgShield); mgShield.visible = false;
+  const mgTwin = put(alongX(cyl(0.035, 0.035, 1.2, M.gun, 10)), 0.75, 0.02, 0.14, mgYaw); sh(mgTwin); mgTwin.visible = false;
+  /** Bật/tắt các món đồ trên tàu theo trạng thái hiện có (gọi khi HUD đổi). */
+  function showGear() {
+    const lvA = me.armor >= 0.4 ? 3 : me.armor >= 0.18 ? 2 : me.armor > 0.001 ? 1 : 0;
+    gear.armor.forEach((g, i) => (g.visible = i < lvA));
+    const lvF = Math.min(4, Math.round((me.fire - 1) / 0.1)); gear.fire.forEach((g, i) => (g.visible = i < lvF));
+    gear.spd[0].visible = me.spd > 1.001; gear.spd[1].visible = me.spd >= 1.18;
+    gear.lai.visible = me.lai > 1.001; gear.hull.visible = me.hpMax > 100; gear.radar.visible = !!me.radar;
+    gear.ext.forEach((g, i) => (g.visible = i < me.items.ext)); gear.rep.forEach((g, i) => (g.visible = i < me.items.rep));
+    gear.smoke[0].visible = me.items.smoke > 0;
+    mgShield.visible = me.wp.mg >= 2; mgTwin.visible = me.wp.mg >= 3;
+  }
+  const showGuns = () => { mgBase.visible = me.wp.mg > 0; wBase.visible = me.wp.water > 0; lBase.visible = me.wp.missile; rifles.forEach(r => (r.visible = me.wp.smg > 0)); showGear(); };
 
   // ---------- Âm thanh tổng hợp (WebAudio, không cần tệp) ----------
   let bus = null; const lastS = {};
@@ -299,7 +358,7 @@ export function initHaiChien(ctx) {
     $('cdHpU').style.width = (f * 100).toFixed(1) + '%'; $('cdHpS').style.width = (clamp(me.hpShow / me.hpMax, 0, 1) * 100).toFixed(1) + '%';
     $('cdHpU').style.background = f > 0.5 ? '' : f > 0.25 ? 'linear-gradient(90deg,#ff9a3c,#ffc24a)' : 'linear-gradient(90deg,#ff3b30,#ff7a5a)';
     const key = [Math.ceil(me.hp), me.hpMax, me.burning > 0, me.armor, me.fire, me.spd, me.lai, me.wp.smg, me.wp.mg, me.wp.water, me.wp.missile, me.ammo, me.missiles, me.items.ext, me.items.rep, me.items.smoke].join('|');
-    if (key === hudKey && !hudDirty) return; hudKey = key; hudDirty = false;
+    if (key === hudKey && !hudDirty) return; hudKey = key; hudDirty = false; showGear();
     $('cdHpT').textContent = `${Math.max(0, Math.ceil(me.hp))}/${me.hpMax}`;
     $('cdBurn').style.display = me.burning > 0 ? 'block' : 'none';
     $('cdA').textContent = pct(me.armor); $('cdF').textContent = '×' + nf1(me.fire); $('cdS').textContent = '×' + nf1(me.spd); $('cdL').textContent = '×' + nf1(me.lai);
@@ -753,15 +812,15 @@ export function initHaiChien(ctx) {
     const firing = me.firing && !me.dead && game.started;
     // tiểu liên: ba chiến sĩ thay nhau bắn
     const tS = me.wp.smg ? pick(WP.smg.range) : null;
-    ctx.sailors.forEach(s => { const want = tS ? localYaw(_a.set(tS.pos.x, tS.g.position.y + 1, tS.pos.z), s.position.x, s.position.z) : s.userData.ry0; s.rotation.y += wrapA(want - s.rotation.y) * (1 - Math.exp(-dt * 8)); });
+    ctx.sailors.forEach(s => { s.userData.aim = tS ? 1 : 0; const want = tS ? localYaw(_a.set(tS.pos.x, tS.g.position.y + 1, tS.pos.z), s.position.x, s.position.z) : s.userData.ry0; s.rotation.y += wrapA(want - s.rotation.y) * (1 - Math.exp(-dt * 8)); });
     if (firing && tS) {
       smgT -= dt;
       while (smgT <= 0) {
         smgT += 1 / (WP.smg.rate * (1 + 0.25 * (me.wp.smg - 1)));
         const s = ctx.sailors[soldier++ % ctx.sailors.length]; s.updateMatrixWorld(true);
-        const p0 = s.localToWorld(_b.set(0.85, 1.34, -0.06)).clone();
+        const p0 = (s.userData.rifle ? s.userData.rifle.localToWorld(_b.set(0.64, 0.01, 0)) : s.localToWorld(_b.set(0.85, 1.34, -0.06))).clone(); // đầu nòng thật (súng giật theo người)
         const dir = shoot(p0, tS, WP.smg.acc, WP.smg.speed, WP.smg.dmg * me.fire * (1 + 0.5 * (me.wp.smg - 1)), [3.2, 2.6, 1.2]);
-        fx.muzzle(p0, dir, 0.45); sfx('smg');
+        fx.muzzle(p0, dir, 0.45); sfx('smg'); s.userData.kick = 1;
       }
     } else smgT = Math.max(smgT, 0);
     // súng máy
