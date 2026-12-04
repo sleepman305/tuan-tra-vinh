@@ -10,6 +10,9 @@ import { createFx } from './hieu-ung.js';
 import { createVatPham, ITEMS, paintIcon } from './vat-pham.js';
 import { makePirate, waveFlag } from './hai-tac.js';
 import { datNhan } from './nhan.js';
+import { makeCargoShip, CARGO_KIND } from './tau-lau.js';
+import { createKhoang, LOOT_OF } from './khoang.js';
+import { createEscorts } from './xuong-ho-tong.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -23,6 +26,9 @@ const FOE = {
   xuong: { ten: 'Xuồng Hắc Long', R: 85, turn: 1.15, gun: { range: 170, dmg: 2.5, rate: 6, acc: 0.34, on: 1.6, off: 1.4 }, drop: 0.45, score: 120, k: 2 },
   vutrang: { ten: 'Tàu vũ trang Hắc Long', R: 200, turn: 0.6, gun: { range: 220, dmg: 2.5, rate: 6, acc: 0.42, on: 2, off: 1.2 }, rocket: { every: 4.5, range: 340, n: 1 }, drop: 0.8, score: 250, k: 2.6 },
   // tàu mẹ có 2 tháp súng bắn độc lập → mỗi tháp nhẹ tay hơn (chơi thử 03/12: bản đầu ~20 sát thương/giây, tàu chìm sau 9 giây)
+  // tàu không vũ trang (lệnh HT 05/12/2026): bỏ chạy khi bị áp sát, khống chế được thì rơi tang vật hàng lậu (khoang.js)
+  lau: { ten: 'Tàu buôn lậu', passive: true, turn: 0.5, drop: 1, score: 200, k: 1.4 },
+  xam: { ten: 'Tàu cá nước ngoài xâm phạm', passive: true, turn: 0.45, drop: 1, score: 160, k: 1.4 },
   me: { ten: 'Tàu mẹ Hắc Long', R: 270, turn: 0.28, gun: { range: 260, dmg: 2.5, rate: 5, acc: 0.36, on: 2, off: 1.4 }, rocket: { every: 7, range: 400, n: 3 }, launch: 28, drop: 1, score: 1500, k: 4.2 },
 };
 /** Vũ khí tàu HQ (kịch bản mục 4–5). rate = phát/giây, speed = tốc độ đạn m/s. */
@@ -240,6 +246,7 @@ export function initHaiChien(ctx) {
    */
   function onPickup(id, ri, k) {
     me.picked++;
+    if (ITEMS[id] && ITEMS[id].loai === 'hang-lau') return kh.add(id, ri);
     const up = (ten, undo) => me.ups.push({ id, ten, undo });
     let s = '';
     if (id === 'giap') { const o = me.armor; me.armor = Math.min(0.6, o + 0.05 * k); const d = me.armor - o; up('Giáp', () => (me.armor = Math.max(0, me.armor - d))); s = `Giáp +${pct(d)} → ${pct(me.armor)}`; }
@@ -387,7 +394,8 @@ export function initHaiChien(ctx) {
   /** Tàu có thể nhắm: hải tặc còn nổi + tàu lậu ĐANG BỎ CHẠY. Không bao giờ nhắm tàu cá hợp lệ (kịch bản mục 5). */
   function pick(range) {
     let best = null, bd = range;
-    for (const f of foes) if (!f.dead && f.d < bd) { bd = f.d; best = f; }
+    for (const f of foes) if (!f.dead && f.d < bd && !f.passive) { bd = f.d; best = f; }
+    if (!best) for (const f of foes) if (!f.dead && f.d < bd) { bd = f.d; best = f; } // không còn hải tặc mới bắn tàu không vũ trang
     for (const s of vessels) if (s.lau && s.state === 'chay' && s.d < bd) { bd = s.d; best = s; }
     return best;
   }
@@ -481,14 +489,21 @@ export function initHaiChien(ctx) {
     me.burning = 30;
   }
   /** Đánh chìm một tàu hải tặc: nổ, mảnh vỡ, cộng điểm, rơi thùng. */
+  const HT_LOOT = ['lau-thuoc', 'lau-phao', 'lau-dientu']; // hàng lậu hải tặc chở
   function killFoe(f) {
-    f.dead = true; f.sinkT = 0; f.hp = 0; me.kills++;
+    f.dead = true; f.sinkT = 0; f.hp = 0; if (!f.passive) me.kills++; else me.seized = (me.seized || 0) + 1;
     const sp = FOE[f.type]; game.score += sp.score;
     const p = _b.set(f.pos.x, f.g.position.y + 1, f.pos.z);
     fx.explode(p, sp.k); setTimeout(() => !f.gone && fx.explode(_c.set(f.pos.x + rand(-3, 3), f.g.position.y + 2, f.pos.z + rand(-3, 3)), sp.k * 0.6), 280);
     sfx('no', volAt(f.d) * (f.type === 'me' ? 1 : 0.8)); cam.shake = Math.max(cam.shake, clamp(sp.k / (1 + f.d / 60), 0.1, 0.9));
-    if (f.type === 'me') { vp.dropFrom(f.pos.x, f.pos.z, 'trum'); }
+    if (f.passive) { // tàu không vũ trang: 2 kiện tang vật đúng loại hàng chở
+      for (let k = 0; k < 2; k++) vp.drop(f.pos.x + rand(-9, 9), f.pos.z + rand(-9, 9), f.loot, Math.random() < 0.25 ? 2 : Math.random() < 0.5 ? 1 : 0, 'haitac');
+      ctx.toast(`Đã khống chế ${f.ten.toLowerCase()}! Tang vật trôi trên biển — vớt về khoang.`, 'good');
+      return;
+    }
+    if (f.type === 'me') { vp.dropFrom(f.pos.x, f.pos.z, 'trum'); for (let k = 0; k < 3; k++) vp.drop(f.pos.x + rand(-20, 20), f.pos.z + rand(-20, 20), HT_LOOT[k], 3, 'trum'); }
     else if (Math.random() < sp.drop) vp.dropFrom(f.pos.x, f.pos.z, 'haitac');
+    if (f.type !== 'me' && Math.random() < 0.5) vp.drop(f.pos.x + rand(-8, 8), f.pos.z + rand(-8, 8), HT_LOOT[Math.floor(Math.random() * 3)], undefined, 'haitac'); // hải tặc chở hàng lậu
     if (f.type === 'vutrang') ctx.toast('Đã đánh chìm tàu vũ trang Hắc Long!', 'good');
     if (f === boss && endlessOn) {
       bossEl.hidden = true; boss = null; game.score += 1000;
@@ -671,16 +686,21 @@ export function initHaiChien(ctx) {
   const H = { vesselHull: ctx.vesselHull, shadowy: ctx.shadowy };
   let foeId = 0;
   /** Thả một tàu hải tặc tại (x, z), mũi hướng về tàu HQ. */
-  function spawnFoe(type, x, z) {
-    const m = makePirate(H, type); scene.add(m.g);
-    const el = document.createElement('div'); el.className = 'mk foe' + (type === 'me' ? ' boss' : '');
-    el.innerHTML = `<i class="ico"></i><span></span><div class="hpb"><u></u></div>`; paintIcon(el.querySelector('.ico'), 'co-hai-tac');
+  /** @param {string} [cargo] loại hàng (CARGO_KIND) cho tàu buôn lậu 'lau'. */
+  function spawnFoe(type, x, z, cargo) {
+    const passive = !!FOE[type].passive;
+    const m = passive ? makeCargoShip(H, type, cargo) : makePirate(H, type); scene.add(m.g);
+    const el = document.createElement('div'); el.className = 'mk foe' + (type === 'me' ? ' boss' : '') + (passive ? ' lau' : '');
+    el.innerHTML = `<i class="ico"></i><span></span><div class="hpb"><u></u></div>`;
+    const loot = type === 'xam' ? LOOT_OF.xam : LOOT_OF[cargo];
+    paintIcon(el.querySelector('.ico'), passive ? loot : 'co-hai-tac');
     $('marks').appendChild(el);
     const f = {
       isFoe: true, id: ++foeId, type, m, g: m.g, pos: new THREE.Vector3(x, 0, z), head: Math.atan2(-(ship.pos.z - z), ship.pos.x - x), v: m.vmax * 0.6,
       hp: m.hp, hpMax: m.hp, vmax: m.vmax, d: 1e9, dead: false, sinkT: 0, gone: false, el, txt: '', orbit: Math.random() < 0.5 ? -1 : 1,
       gunT: m.guns.map(() => rand(0, 0.5)), burst: rand(0, 1), burstOn: false, rocketT: rand(1.5, 3), salvo: 0, salvoT: 0, launchT: FOE[type].launch || 0,
       slow: 0, burn: 0, bumpT: 0, flee: false, hitT: 0, wobble: rand(0, 100),
+      passive, loot, ten: passive && type === 'lau' ? CARGO_KIND[cargo].ten : FOE[type].ten,
     };
     foes.push(f); return f;
   }
@@ -728,7 +748,11 @@ export function initHaiChien(ctx) {
       // lái: tiếp tuyến vòng tròn quanh tàu HQ + kéo về bán kính R
       const tx = dx / d, tz = dz / d;
       let ux, uz;
-      if (f.flee || (game.over && !endlessOn)) { ux = -tx; uz = -tz; if (d > 950) f.gone = true; }
+      if (sp.passive) {
+        if (d < 330 || f.hp < f.hpMax) { ux = -tx; uz = -tz; f.v = Math.max(f.v, 2); } // bỏ chạy
+        else { f.baseH ??= f.head; const a = f.baseH + Math.sin(t * 0.07 + f.wobble) * 0.6; ux = Math.cos(a); uz = -Math.sin(a); }
+        if (d > 1700) f.gone = true;
+      } else if (f.flee || (game.over && !endlessOn)) { ux = -tx; uz = -tz; if (d > 950) f.gone = true; }
       else {
         const R = sp.R + Math.sin(t * 0.13 + f.wobble) * sp.R * 0.2, rr = clamp((d - R) / 60, -1.6, 1.6);
         ux = -tz * f.orbit + tx * rr; uz = tx * f.orbit + tz * rr;
@@ -779,7 +803,7 @@ export function initHaiChien(ctx) {
     // tháp súng quay theo tàu HQ
     const angW = Math.atan2(-dz, dx);
     for (const gn of f.m.guns) gn.yaw.rotation.y += (wrapA(angW - f.head - gn.yaw.rotation.y)) * (1 - Math.exp(-dt * 4));
-    if (me.dead || f.flee || (game.over && !endlessOn) || !game.started) return;
+    if (me.dead || f.flee || (game.over && !endlessOn) || !game.started || !sp.gun) return;
     // súng máy: bắn theo loạt
     f.burst -= dt; if (f.burst <= 0) { f.burstOn = !f.burstOn; f.burst = f.burstOn ? sp.gun.on : sp.gun.off; }
     if (f.burstOn && d < sp.gun.range) {
@@ -886,7 +910,7 @@ export function initHaiChien(ctx) {
       if (f.dead || f.d > 1200) { el.style.display = 'none'; continue; }
       _a.set(f.pos.x, f.g.position.y + (f.type === 'me' ? 15 : f.type === 'vutrang' ? 10 : 6.5), f.pos.z).project(camera);
       if (_a.z > 1 || Math.abs(_a.x) > 1.05 || Math.abs(_a.y) > 1.05) { el.style.display = 'none'; continue; }
-      const txt = `${FOE[f.type].ten} · ${Math.round(f.d)} m`;
+      const txt = `${f.ten} · ${Math.round(f.d)} m`;
       if (txt !== f.txt) { f.txt = txt; el.querySelector('span').textContent = txt; }
       el.querySelector('u').style.width = (clamp(f.hp / f.hpMax, 0, 1) * 100).toFixed(1) + '%';
       el.style.display = ''; el.classList.toggle('hit', f.hitT > 0);
@@ -978,13 +1002,15 @@ export function initHaiChien(ctx) {
       if (f.gone) { scene.remove(f.g); f.el.remove(); f.g.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); foes.splice(i, 1); if (f === boss) { boss = null; bossEl.hidden = true; } }
     }
     updateLau(dt);
+    updatePassive(dt);
+    esc.update(dt, t);
     updateMyGuns(dt);
     updateBullets(dt);
     updateMissiles(dt);
     vp.update(dt, t);
     fx.update(dt, ctx.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
     // nhạc chuyển giọng "đuổi" khi hải tặc trong 600 m
-    if (!game.over && foes.some(f => !f.dead && f.d < 600)) game.mood = 'duoi';
+    if (!game.over && foes.some(f => !f.dead && !f.passive && f.d < 600)) game.mood = 'duoi';
     // Hòn Gà Chọi: lần đầu đi qua trong 250 m
     if (ctx.gaChoi && !gaSeen && game.started && Math.hypot(ship.pos.x - ctx.gaChoi.position.x, ship.pos.z - ctx.gaChoi.position.z) < 250) {
       gaSeen = true; ctx.toast('Hòn Gà Chọi — biểu tượng của vịnh Hạ Long, Di sản thiên nhiên thế giới.', 'info');
@@ -992,10 +1018,43 @@ export function initHaiChien(ctx) {
     updateHud(dt); updateUi(dt, t);
   }
 
+  // ---------- Khoang tang vật, nâng cấp sao, xuồng hộ tống (lệnh HT 05/12/2026; khoang.js, xuong-ho-tong.js) ----------
+  /**
+   * Áp hiệu quả nâng cấp sao vào tàu HQ (gọi khi mua, và lúc bắt đầu trận với số sao đã lưu).
+   * @param {string} id hạng mục (khoang.js NANG_CAP). @param {number} from sao cũ. @param {number} to sao mới.
+   */
+  function applyStar(id, from, to) {
+    const n = to - from; if (!n) return;
+    if (id === 'than-tau') { me.hpMax += 30 * n; me.hp = Math.min(me.hpMax, me.hp + 30 * n); }
+    else if (id === 'giap') me.armor = Math.min(0.78, me.armor + 0.06 * n);
+    else if (id === 'hoa-luc') me.fire += 0.15 * n;
+    else if (id === 'dong-co') me.spd = Math.min(1.85, me.spd + 0.06 * n);
+    else if (id === 'sung-may') { me.wp.mg = Math.max(me.wp.mg, to); me.ammo += 200 * n; }
+    else if (id === 'xuong') esc.setLevel(to);
+    showGuns(); hudDirty = true;
+  }
+  const kh = createKhoang({ toast: ctx.toast, sfx, onStar: applyStar });
+  const esc = createEscorts({
+    scene, ship, boat, H, W, foes, vessels, towers, fx, sfx, shoot, emitW: ctx.emitW, inspect: s => ctx.inspect(s), toast: ctx.toast,
+    fire: () => me.fire, started: () => game.started && !me.dead && !(game.over && !endlessOn),
+  });
+  let passT = 6;
+  /** Giữ 2 (cốt truyện) hoặc 3 (vô tận) tàu không vũ trang lảng vảng cách 520–820 m: tàu chở than/gỗ/xăng dầu/thuốc lá/hàng điện tử lậu, tàu cá xâm phạm. */
+  function updatePassive(dt) {
+    if (!game.started || (game.over && !endlessOn) || me.dead) return;
+    passT -= dt; if (passT > 0) return; passT = 18;
+    if (foes.filter(f => f.passive && !f.dead).length >= (mode === 'votan' ? 3 : 2)) return;
+    const [x, z] = spot(rand(520, 820), Math.PI);
+    if (Math.random() < 0.3) spawnFoe('xam', x, z);
+    else spawnFoe('lau', x, z, ['than', 'go', 'xang', 'thuoc', 'dientu'][Math.floor(Math.random() * 5)]);
+  }
+
   /** Bắt đầu chuyến tuần tra: Chương 1, ba thùng trước mũi; áp tham số kiểm thử ?thu ?haitac ?trum. */
   /** @param {'truyen'|'votan'} [m] chế độ chơi chọn ở màn bắt đầu. */
   function start(m = 'truyen') {
     mode = m;
+    for (const id of Object.keys(kh.stars)) applyStar(id, 0, kh.stars[id]); // nâng cấp sao đã mua ở các lần chơi trước
+    kh.show();
     if (mode === 'votan') { endlessOn = true; vp.chapterOne(); setChap(5); waveT = 30; showBanner('VÔ TẬN', 'Tàn quân Hắc Long', `3 mạng · kỷ lục ${best().dot} đợt · ${best().diem} điểm`, true); return; }
     setChap(1); vp.chapterOne();
     const Q = ctx.QS;
@@ -1029,16 +1088,18 @@ export function initHaiChien(ctx) {
     map(c, P) {
       vp.map(c, P);
       c.font = '700 12px -apple-system,Segoe UI,Roboto,Arial'; c.textAlign = 'center';
-      for (const f of foes) { if (f.dead) continue; const [x, y] = P(f.pos.x, f.pos.z); c.fillStyle = '#ff3b30'; c.beginPath(); c.moveTo(x, y - 7); c.lineTo(x + 6, y + 5); c.lineTo(x - 6, y + 5); c.fill(); c.fillText(FOE[f.type].ten, x, y - 11); }
+      for (const f of foes) { if (f.dead) continue; const [x, y] = P(f.pos.x, f.pos.z); c.fillStyle = f.passive ? '#ff9f1a' : '#ff3b30'; c.beginPath(); c.moveTo(x, y - 7); c.lineTo(x + 6, y + 5); c.lineTo(x - 6, y + 5); c.fill(); c.fillText(f.ten, x, y - 11); }
+      for (const e of esc.list) { const [x, y] = P(e.pos.x, e.pos.z); c.fillStyle = '#4fb3ff'; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); }
     },
     /** Phần thêm vào dòng mục tiêu đầu màn hình. */
     obj() {
       if (!game.started) return '';
-      const n = foes.filter(f => !f.dead).length;
+      const n = foes.filter(f => !f.dead && !f.passive).length;
       if (mode === 'votan') return `Đợt <b>${waveN}</b> · ${'♥'.repeat(Math.max(0, lives))}${boss ? ` · <b>Tàu mẹ ${Math.round(100 * boss.hp / boss.hpMax)} %</b>` : n ? ` · Hải tặc <b>${n}</b>` : ''}`;
       if (boss) return ` · <b>Tàu mẹ ${Math.round(100 * boss.hp / boss.hpMax)} %</b>`;
       return n ? ` · Hải tặc <b>${n}</b>` : ''; // tên chương đã có ở băng-rôn, không nhắc lại
     },
+    kh, esc, seize: c => kh.seize(c), spawnFoe, // spawnFoe: cho cầu nối chơi thử gọi tàu lậu ra gần
     /** Hai ô thống kê hải chiến cho màn kết quả. */
     endStats: () => `<div class="stat"><i>Hải tặc bị đánh chìm</i><b>${me.kills}</b></div><div class="stat"><i>Vật phẩm đã vớt</i><b>${me.picked}</b></div>`,
     /** Các vật thể hiệu ứng cần ẩn khi tính bóng khe (GTAO). */

@@ -39,7 +39,7 @@ export const ITEMS = {
   'bo-sua-chua': { ten: 'Bộ sửa chữa', loai: 'dung', w: 8, desc: () => '+1 bộ · hồi 40 thân tàu (phím X)', viet: 'SC' },
   'man-khoi': { ten: 'Lựu đạn khói', loai: 'dung', w: 5, desc: () => '+1 quả · 8 giây màn khói, địch bắn trượt (phím V)', viet: 'KHÓI' },
 };
-const LOAI_TEN = { 'nang-cap': 'Nâng cấp', 'vu-khi': 'Vũ khí', 'dan': 'Đạn dược', 'dung': 'Đồ dùng' };
+const LOAI_TEN = { 'nang-cap': 'Nâng cấp', 'vu-khi': 'Vũ khí', 'dan': 'Đạn dược', 'dung': 'Đồ dùng', 'hang-lau': 'Tang vật hàng lậu' };
 
 // ---------- Biểu tượng: nạp ảnh AI, thiếu thì vẽ khung tạm ----------
 const icons = {};            // mã → { img, ok, tries, ph (ảnh tạm dataURL) }
@@ -56,6 +56,7 @@ function placeholder(id) {
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   g.strokeStyle = 'rgba(242,183,5,.85)'; g.lineWidth = 4; g.beginPath(); g.arc(64, 64, 46, 0, 7); g.stroke();
   const it = ITEMS[id] || { viet: id === 'co-hai-tac' ? '☠' : '?' };
+  if (it.ve) { it.ve(g, 16, 16, 96); return c.toDataURL(); } // hàng lậu (khoang.js): hình vẽ canvas, không có tệp ảnh
   g.fillStyle = '#ffd54a'; g.font = '900 30px "Be Vietnam Pro", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(it.viet, 64, 66);
   return c.toDataURL();
@@ -94,6 +95,7 @@ function drawBadge(id, ri, c) {
   g.fillStyle = '#071226'; g.beginPath(); g.arc(128, 128, 98, 0, 7); g.fill();
   g.save(); g.beginPath(); g.arc(128, 128, 90, 0, 7); g.clip();
   if (o && o.ok) g.drawImage(o.img, 38, 38, 180, 180);
+  else if (ITEMS[id] && ITEMS[id].ve) ITEMS[id].ve(g, 48, 48, 160);
   else { const im = new Image(); im.src = o ? o.ph : placeholder(id); if (im.complete) g.drawImage(im, 38, 38, 180, 180); else { g.fillStyle = '#ffd54a'; g.font = '900 44px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((ITEMS[id] || {}).viet || '?', 128, 130); } }
   const sh = g.createLinearGradient(0, 38, 0, 218); sh.addColorStop(0, 'rgba(255,255,255,.18)'); sh.addColorStop(0.45, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(0, 0, 256, 256);
   g.restore();

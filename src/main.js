@@ -1600,6 +1600,7 @@ function inspect(s) {
   if (s.lau) {
     s.res = 'giu'; game.caught++; game.score += 300;
     toast(`Kiểm tra tàu ${s.name}: phát hiện ${s.cargo}. Tạm giữ tàu, lập biên bản!`, 'good');
+    CD.seize(s.cargo); // tang vật vào khoang (khoang.js) để bán sung công quỹ
     // bản 3: bắt đủ 3 tàu lậu không thắng ngay — mở trận cuối với tàu mẹ Hắc Long (chien-dau.js)
   } else {
     s.res = 'ok'; game.score += 60;
@@ -2180,7 +2181,7 @@ const CD = initHaiChien({
   scene, camera, renderer, boat, ship, fwd, shipVel, game, vessels, towers, cam, keys, isMobile, QS,
   waveH: (x, z) => waveH(x, z, t, S.amp), emitW, toast, vesselHull, shadowy, deckY, halfW, sailors: SAILORS,
   getAudio: () => audio, soundOn: () => soundOn, win, gaChoi: GA_CHOI,
-  baseDist: () => truSo.dist(ship.pos.x, ship.pos.z),
+  baseDist: () => truSo.dist(ship.pos.x, ship.pos.z), inspect,
   /** Kéo tàu về cầu cảng trụ sở (hồi sinh ở chế độ vô tận). */
   toBase: () => { ship.pos.set(BASE.x, 0, BASE.z); ship.head = 0; ship.v = 0; ship.throttle = 0.2; ship.rudder = 0; ship.yawRate = 0; pilotCancel(); },
 });
@@ -2208,7 +2209,7 @@ const FOE_TEN = { xuong: 'Xuồng hải tặc', vutrang: 'Tàu vũ trang', me: '
  */
 function pickFollow() {
   let best = null, bd = 600;
-  for (const f of CD.foes) if (!f.dead && f.d < bd) { bd = f.d; best = { kind: 'foe', ref: f, name: FOE_TEN[f.type] || 'Hải tặc' }; }
+  for (const f of CD.foes) if (!f.dead && f.d < bd) { bd = f.d; best = { kind: 'foe', ref: f, name: f.ten || FOE_TEN[f.type] || 'Hải tặc' }; }
   if (best) return best;
   // tàu lạ đang làm việc và thùng hàng: lấy cái gần hơn
   const v = game.focus; bd = 500;
@@ -2291,7 +2292,8 @@ function beep(f, dur) {
 
 /** Một khung hình. @param {number} [fixed] bước thời gian cố định (giây) — chỉ cầu nối chơi thử dùng để tua. */
 function frame(fixed) {
-  const rawDt = fixed || clock.getDelta(), dt = Math.min(rawDt, 0.05); t += dt;
+  // mở khoang tang vật (khoang.js) = tạm dừng: bước thời gian gần 0 để mọi thứ đứng yên mà không chia cho 0
+  const rawDt = fixed || clock.getDelta(), dt = document.body.classList.contains('kh-open') ? 1e-4 : Math.min(rawDt, 0.05); t += dt;
   fpsAvg += (1 / Math.max(rawDt, 1e-3) - fpsAvg) * 0.05;
   const now = performance.now() / 1000;
 
