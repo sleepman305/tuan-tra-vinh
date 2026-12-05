@@ -13,6 +13,7 @@ import { datNhan } from './nhan.js';
 import { makeCargoShip, CARGO_KIND } from './tau-lau.js';
 import { createKhoang, LOOT_OF } from './khoang.js';
 import { createEscorts } from './xuong-ho-tong.js';
+import { ganBxh } from './xep-hang.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -562,6 +563,7 @@ export function initHaiChien(ctx) {
           <div class="stat"><i>Kỷ lục</i><b>${nb.dot} đợt · ${nb.diem} đ</b></div></div>
           <p>Hết 3 mạng. Chế độ vô tận kết thúc.</p><button id="cdBB" class="ghost">Xem biên bản thu giữ</button>`;
         $('cdBB').onclick = () => ctx.moBienBan && ctx.moBienBan();
+        ganBxh($('cdDeadBody'), { mode: 'votan', diem: game.score, uytin: game.uytin, dot: waveN });
         $('cdRevive').hidden = true;
       } else {
         $('cdDeadBody').innerHTML += `<p><b>Còn ${lives} mạng.</b> Tàu được kéo về cầu cảng trụ sở Chi cục, sửa đầy thân tàu.</p>`;

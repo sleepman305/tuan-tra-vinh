@@ -105,10 +105,10 @@
   .modal .stat b{font-size:20px;font-weight:900}
   .modal .stat.total{grid-column:1/3;background:rgba(242,183,5,.1);border-color:rgba(242,183,5,.35)} .modal .stat.total b{color:var(--gold2);font-size:26px}
   .modal[hidden],#map[hidden]{display:none}
-  #wxBox .lbl{font-size:10.5px;font-weight:800;color:var(--mute);margin-top:10px;letter-spacing:1px;text-transform:uppercase}
-  #wxBox .chipset{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
-  #wxBox .chipset button{appearance:none;width:auto;margin:0;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--ink);font-size:13px;font-weight:700;padding:7px 12px;border-radius:10px;cursor:pointer;box-shadow:none;letter-spacing:0}
-  #wxBox .chipset button.on{background:var(--gold);color:#1a1300;border-color:var(--gold)}
+  #wxBox .lbl,#start .lbl{font-size:10.5px;font-weight:800;color:var(--mute);margin-top:10px;letter-spacing:1px;text-transform:uppercase}
+  #wxBox .chipset,#modeSel{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+  #wxBox .chipset button,#start #modeSel button{appearance:none;width:auto;margin:0;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--ink);font-size:13px;font-weight:700;padding:7px 12px;border-radius:10px;cursor:pointer;box-shadow:none;letter-spacing:0}
+  #wxBox .chipset button.on,#start #modeSel button.on{background:var(--gold);color:#1a1300;border-color:var(--gold)}
   #wxPanel{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 104px);transform:translateX(-50%);z-index:7;width:min(92vw,440px);box-sizing:border-box;background:var(--glass2);border:1px solid var(--line2);border-radius:16px;padding:10px 16px 14px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 20px 50px rgba(0,0,0,.5)}
   #wxPanel[hidden]{display:none}
   #wxClose{appearance:none;width:100%;border:0;border-radius:11px;padding:10px;font-weight:900;background:linear-gradient(180deg,#ffd54a,#f2b705);color:#1a1300;cursor:pointer}
@@ -195,6 +195,20 @@
   .mk.foe.dot{width:auto;height:auto;padding:0;background:transparent;border:0;box-shadow:none}
   .mk.foe.dot span,.mk.foe.dot .hpb{display:none} .mk.foe.dot .ico{width:13px;height:13px;box-shadow:0 0 0 1.5px #ff3b30,0 0 6px rgba(255,59,48,.7)}
   .mk.vpk{font-weight:800}
+  /* bảng xếp hạng (src/xep-hang.js) */
+  .bxh{margin-top:14px} .bxh h3{margin:0 0 8px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--gold2)}
+  .bxhIn{display:flex;gap:8px} .bxhIn input{flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:rgba(0,0,0,.3);color:#fff;font:700 15px var(--font);-webkit-user-select:text;user-select:text}
+  .modal .bxhIn button{width:auto;margin:0;padding:10px 14px;font-size:14px;white-space:nowrap}
+  .bxhL{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px} .bxhL li{display:grid;grid-template-columns:26px 1fr auto;gap:2px 8px;align-items:baseline;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.04);font-size:13px}
+  .bxhL li b{color:var(--gold2)} .bxhL li em{font-style:normal;font-weight:800} .bxhL li small{grid-column:2/4;color:var(--mute);font-size:11px} .bxhL li.hi{background:rgba(242,183,5,.16);outline:1px solid rgba(242,183,5,.5)}
+  .bxhTrong{font-size:12.5px!important;color:var(--mute)!important}
+  /* ống nhòm (src/luong-tau.js) */
+  body.nhom-on #marks,body.nhom-on #cdAim{display:none!important}
+  #nhomOv{position:fixed;inset:0;z-index:3;pointer-events:none} #nhomOv svg{position:absolute;inset:0;opacity:.94}
+  #nhomOv .nhTx{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);max-width:min(560px,86vw);text-align:center;font-weight:800;font-size:14px;padding:8px 14px;border-radius:12px;background:rgba(6,14,28,.8);border:1px solid var(--line2)}
+  #nhomBtn{position:fixed;left:14px;top:calc(env(safe-area-inset-top) + 190px);z-index:4;display:flex;align-items:center;gap:6px;appearance:none;border:1px solid var(--line2);border-radius:12px;padding:6px 10px;background:rgba(8,20,40,.78);color:var(--ink);font:800 12px var(--font);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  #nhomBtn.on{background:linear-gradient(180deg,#ffd54a,#f2b705);color:#1a1300}
+  @media (max-width:760px){#nhomBtn{left:8px;top:calc(env(safe-area-inset-top) + 196px)}}
   /* biên bản thu giữ (src/bien-ban.js) */
   #bbM{z-index:13} #bbM .card{max-width:640px;padding:14px} #bbM img{width:100%;border-radius:8px;display:block;box-shadow:0 8px 30px rgba(0,0,0,.5)}
   #bbM .bbTip{font-size:12px!important;color:var(--mute)!important;text-align:center} #bbM a{display:block;text-decoration:none}
@@ -304,7 +318,8 @@
   <p><b>Vớt thùng có cột sáng</b> để nâng cấp tàu: giáp, hoả lực, tốc độ, lái, súng, tên lửa, bình chữa cháy… Màu cột sáng cho biết độ hiếm.</p>
   <p><b>Kiểm tra 7 tàu lạ, bắt 3 tàu buôn lậu:</b> áp sát dưới 40 m, giảm tốc, giữ nút vàng (Space). Tàu bỏ chạy thì phát lệnh dừng hoặc bắn hỏng máy.</p>
   <p><b>Chiến đấu:</b> giữ <b>F</b> hoặc nút BẮN đỏ — súng tự ngắm hải tặc và tàu lậu đang bỏ chạy, không bao giờ nhắm tàu cá hợp lệ. <b>R</b> tên lửa, <b>Z</b> chữa cháy, <b>X</b> sửa tàu, <b>V</b> thả khói. Đánh chìm <b>tàu mẹ Hắc Long</b> để trả lại bình yên cho vịnh.</p>
-  <p><b>Lái:</b> điện thoại kéo núm trái để bẻ lái, cần phải để tăng ga. Máy tính W/S ga, A/D lái, C góc máy, B hải đồ, T thời tiết, H còi, M tắt tiếng.</p>
+  <p><b>Nghiệp vụ:</b> soi tàu bằng <b>ống nhòm</b> (nút Nhòm, phím N), lên tàu <b>chọn chỗ khám</b> tìm hàng cất giấu, nghe <b>bộ đàm trụ sở</b> báo vùng khả nghi. Tàu hàng đã thông quan đi đúng luồng thì đừng chặn — mất <b>uy tín</b>.</p>
+  <p><b>Lái:</b> điện thoại kéo núm trái để bẻ lái, cần phải để tăng ga. Máy tính W/S ga, A/D lái, C góc máy, B hải đồ, N ống nhòm, I khoang, T thời tiết, H còi, M tắt tiếng.</p>
   <div class="lbl">Chế độ chơi</div>
   <div class="chipset" id="modeSel"><button data-m="truyen" class="on">Cốt truyện</button><button data-m="votan">Vô tận</button></div>
   <div id="wxBox">

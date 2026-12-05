@@ -28,6 +28,8 @@ import { datNhan, chotNhan } from './nhan.js';
 import { makeTruSo, BASE } from './tru-so.js';
 import { createKhamTau } from './kham-tau.js';
 import { moBienBan } from './bien-ban.js';
+import { createLuong } from './luong-tau.js';
+import { ganBxh, tenNguoiChoi } from './xep-hang.js';
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/800.css';
@@ -1633,7 +1635,7 @@ function onKham(s, r) {
   } else if (r.kq === 'lot') {
     s.state = 'troi'; s.lost = true; s.sneaky = false; s.prog = 0;
     uyTin(-10, `Bỏ lọt tàu ${s.name}`);
-    setTimeout(() => toast(`Trụ sở: tin báo tàu ${s.name} chở hàng lậu — quay lại chặn bắt!`, 'bad'), 2500);
+    LT.report(s); // trụ sở khoanh vùng tàu bỏ lọt (luong-tau.js)
   } else {
     game.checked++; s.state = 'xong'; s.res = 'ok'; game.score += r.khamThua ? 20 : 60;
     toast(`Tàu ${s.name}: giấy tờ đầy đủ, hàng đúng khai báo. Cho tàu đi tiếp.`, 'info');
@@ -1664,6 +1666,7 @@ function showEnd() {
       <div class="stat total"><i>Tổng điểm</i><b>${total} điểm</b></div>
     </div><button id="bbOpen" class="ghost">Xem biên bản thu giữ</button>`;
   $('bbOpen').onclick = () => moBienBan(bienBanData(total));
+  ganBxh($('endBody'), { mode: 'truyen', diem: total, uytin: game.uytin });
   $('end').hidden = false;
 }
 /**
@@ -1672,7 +1675,7 @@ function showEnd() {
  */
 function bienBanData(diem = game.score) {
   const b = CD.bienBan(), secs = (game.over && game.tEnd ? game.tEnd : performance.now() / 1000) - game.t0;
-  let ten = 'Thuyền trưởng'; try { ten = localStorage.getItem('tuantravinh.ten') || ten; } catch {}
+  const ten = tenNguoiChoi();
   return { secs, diem, uytin: game.uytin, batGiu: game.caught, kiem: game.checked, nv: NV, chim: b.chim, khongChe: b.khongChe, log: b.log, mode: b.mode, dot: b.dot, ten };
 }
 
@@ -1729,7 +1732,8 @@ function updateMarks() {
     }
     const hw = (el.offsetWidth || 160) / 2 + 6; x = Math.max(hw, Math.min(W - hw, x)); y = Math.max(40, y);
     const [st, col] = ST[stKey(s)], nm = s.known ? `Tàu ${s.name}` : '';
-    const txt = arrow + (nm ? `${nm} · ${st}` : st) + ` · ${Math.round(s.d)} m`;
+    const soi = s.soi && s.state === 'troi' ? (s.lau ? ' · <b style="color:#ff8a7a">nghi vấn</b>' : ' · không dấu hiệu') : '';
+    const txt = arrow + (nm ? `${nm} · ${st}` : st) + soi + ` · ${Math.round(s.d)} m`;
     if (txt !== s.txt) { s.txt = txt; el.innerHTML = txt; }
     el.style.display = '';
     el.style.borderLeftColor = col; datNhan(el, s.d, isF, col);
@@ -1771,7 +1775,7 @@ function drawRadar() {
   }
   { let [bx, by] = P(0, 0); const out = Math.hypot(bx - R, by - R) > R - 8; if (out) { const a = Math.atan2(by - R, bx - R); bx = R + Math.cos(a) * (R - 8); by = R + Math.sin(a) * (R - 8); }
     c.globalAlpha = 1; c.fillStyle = '#ffd54a'; c.font = '900 10px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⌂', bx, by); }
-  c.globalAlpha = 1; CD.radar(c, P, R, k);
+  c.globalAlpha = 1; CD.radar(c, P, R, k); LT.radar(c, P, R, k);
   c.globalAlpha = 1; c.restore();
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(R, R - 6); c.lineTo(R - 4, R + 5); c.lineTo(R + 4, R + 5); c.fill();
   c.strokeStyle = 'rgba(95,224,200,.5)'; c.lineWidth = 1.5; c.beginPath(); c.arc(R, R, R - 1, 0, 7); c.stroke();
@@ -1800,7 +1804,7 @@ function drawMap() {
     c.fillStyle = col; c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill();
     c.fillText(s.known ? `${s.name} · ${st}` : st, x, y - 9);
   }
-  CD.map(c, P);
+  CD.map(c, P); LT.map(c, P);
   { const [bx, by] = P(0, 0); c.fillStyle = '#ffd54a'; c.font = '800 13px -apple-system,Segoe UI,Roboto,Arial'; c.fillText('⌂ Trụ sở · sửa tàu', bx, by - 14); c.beginPath(); c.arc(bx, by, 5, 0, 7); c.fill(); }
   if (pilot.follow && pilot.follow.kind === 'diem') { const [tx, ty] = P(pilot.follow.ref.x, pilot.follow.ref.z), [sx2, sy2] = P(ship.pos.x, ship.pos.z);
     c.strokeStyle = 'rgba(255,213,74,.8)'; c.setLineDash([6, 6]); c.beginPath(); c.moveTo(sx2, sy2); c.lineTo(tx, ty); c.stroke(); c.setLineDash([]);
@@ -2235,6 +2239,12 @@ const BN = initBatNgo({
   buoi: () => choice.t, QS, CD, towers, renderer, camera, gaChoi: GA_CHOI, isMobile,
 });
 
+// Tàu hàng hợp pháp chạy luồng, ống nhòm, bộ đàm trụ sở — src/luong-tau.js (HT duyệt "làm hết" 05/12/2026, mục 5–6)
+const LT = createLuong({
+  scene, camera, boat, ship, H: { vesselHull, shadowy }, W: (x, z) => waveH(x, z, t, S.amp), towers, toast, uyTin, emitW, game, vessels,
+  foes: () => CD.foes, marks: $('marks'), fovFor, isMobile, score: n => { game.score += n; },
+});
+
 // ---------- Trợ lái: điều khiển hướng, tự bám mục tiêu, tránh đá ----------
 /** Hiệu hai góc, gói về (-π, π]. @param {number} a @param {number} b @returns {number} */
 const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -2510,6 +2520,7 @@ function frame(fixed) {
     if (NHIN === 'tau') { camera.position.set(ship.pos.x + 13, 4.2, ship.pos.z + 17); camera.lookAt(ship.pos.x - 1, 3, ship.pos.z); }
     if (NHIN === 'tau2') { camera.position.set(ship.pos.x - 16, 7, ship.pos.z + 12); camera.lookAt(ship.pos.x, 3, ship.pos.z); }
   }
+  const nhom = LT.camHook(dt); // ống nhòm: đè vị trí + góc nhìn máy quay
 
   // --- các vật theo tàu/máy quay ---
   ocean.position.set(camera.position.x, 0, camera.position.z);
@@ -2540,6 +2551,7 @@ function frame(fixed) {
 
   gameTick(dt, now);
   CD.update(dt, now, t);
+  LT.update(dt, t);
   BN.update(dt, t);
   chotNhan(); // sau khi mọi hệ thống nhãn đã đặt chỗ: chọn ≤ 3 nhãn hiện chữ, còn lại thành chấm
   pMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
@@ -2548,7 +2560,7 @@ function frame(fixed) {
   // máy quay rung nhẹ (mạnh hơn khi va chạm)
   cam.shake *= Math.exp(-dt * 3);
   const q0 = camera.quaternion.clone(), sh = 1 + cam.shake * 12;
-  if (cam.mode !== 2) {
+  if (cam.mode !== 2 && !nhom) {
     camera.rotateX((Math.sin(t * 1.7) * 0.0018 + Math.sin(t * 4.3) * 0.0007) * sh + (Math.random() - 0.5) * cam.shake * 0.03);
     camera.rotateY((Math.sin(t * 1.3 + 1) * 0.002 + Math.sin(t * 3.7) * 0.0006) * sh);
     camera.rotateZ(Math.sin(t * 0.9) * 0.003);
@@ -2604,7 +2616,7 @@ function fitModel(root, { len, h, rotY = 0, yMin = 0 }) {
   }
 })();
 
-window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot, inspect, bienBanData, moBienBan,
+window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot, inspect, bienBanData, moBienBan, LT,
   // chỉ để kiểm thử: vật thể dưới điểm ảnh (px, py)
   pickAt: (px, py) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px / innerWidth * 2 - 1, -py / innerHeight * 2 + 1), camera);
     const vis = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };

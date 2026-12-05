@@ -19,7 +19,20 @@ Từ 05/12 làm thẳng trong kho này (không qua OhMyGame nữa). Sổ cũ c�
   khoang 16 kiện, bán sung công, nâng cấp 6 hạng mục × 3 sao, lưu localStorage `tuantravinh.khoang`; phím I; mở khoang = tạm dừng
   (body.kh-open → dt 1e-4). `src/xuong-ho-tong.js`: xuồng tự đánh (260 m), tự kiểm tra tàu (420 m, giữ 3 s → inspect), đi trước
   chếch hai bên mũi. Thử nhanh: `__g.CD.spawnFoe('lau',x,z,'go')`, `__g.CD.kh.add(id,ri)`, `__g.CD.esc.setLevel(3)`.
-- Còn có thể làm: xuồng chưa bị địch nhắm; thống kê tang vật ở màn kết quả; thay icon canvas bằng ảnh AI.
+- 05/12 tối HT hỏi ý tưởng thêm → thần tâu 8 mục → HT: "Làm hết đi". Nguyên văn trước đó về tàu TQ: "Cứ ghi bình thường chả sao"
+  → tàu cá ghi "Tàu cá Trung Quốc xâm phạm", treo quốc kỳ TQ (906c7fc).
+  - Đợt A+B XONG (main + gh-pages 2d322f8): (1) `tau-lau.js` bản 2: vỏ canvas theo loại, biển số tấm riêng hai mạn, lan can,
+    lốp, người cử động `m.anim(t,dt,run)`, đèn câu mực; (2) `chien-dau.js` `tacticPassive`: tàu gỗ vứt `m.logs` (gỗ trôi va chạm),
+    tàu xăng `addOil` (vệt dầu, cháy → `ignite`), xuồng điện tử nấp sau đảo (`f.hid` ẩn nhãn/ra-đa/khung ngắm);
+    (3) `kham-tau.js` màn khám tàu (body.kt-open tạm dừng, 2 lượt khám, kết quả `onKham` trong main.js); (4) `bien-ban.js`
+    vẽ biên bản canvas (dấu tròn ghi tên trò chơi, chân trang "không có giá trị pháp lý"), nhật ký `kh.log`;
+    (7) địch bắn xuồng (`shootEsc`), xuồng hỏng → về trụ sở sửa 10 s. Điểm `game.uytin` (hàm `uyTin`).
+  - Đợt C XONG: `luong-tau.js` (tàu container hợp pháp tránh đảo + bờ trụ sở `onLand`, ống nhòm phím N/nút Nhòm
+    `LT.camHook` đè máy quay + body.nhom-on ẩn nhãn, bộ đàm trụ sở khoanh vùng 220 m), `xep-hang.js` (bảng xếp hạng TRÊN MÁY;
+    xếp hạng chung nhiều máy cần máy chủ — CHỜ HT quyết). Sửa luôn nút chọn chế độ bị phình (CSS #modeSel từ đợt 1).
+    Thử nhanh: `__g.LT._test.spawnLane()`, `__g.LT.toggleNhom()`, `__g.inspect(v)`, `__g.moBienBan(__g.bienBanData())`.
+  - Bẫy: thu1.py in chữ Việt ra tệp → lỗi cp1252, chạy kèm `PYTHONIOENCODING=utf-8`; vite preview cần ~7 s mới nghe cổng.
+- Còn có thể làm: thay icon canvas bằng ảnh AI.
 
 ## Bẫy đã gặp (05/12)
 - Ô VUÔNG ĐEN nhấp nháy = NaN cả một hạt Points: (1) `smoothstep(.5,.1,x)` ngưỡng ngược → không xác định theo chuẩn GLSL;
