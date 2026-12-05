@@ -28,7 +28,7 @@ const FOE = {
   // tàu mẹ có 2 tháp súng bắn độc lập → mỗi tháp nhẹ tay hơn (chơi thử 03/12: bản đầu ~20 sát thương/giây, tàu chìm sau 9 giây)
   // tàu không vũ trang (lệnh HT 05/12/2026): bỏ chạy khi bị áp sát, khống chế được thì rơi tang vật hàng lậu (khoang.js)
   lau: { ten: 'Tàu buôn lậu', passive: true, turn: 0.5, drop: 1, score: 200, k: 1.4 },
-  xam: { ten: 'Tàu cá nước ngoài xâm phạm', passive: true, turn: 0.45, drop: 1, score: 160, k: 1.4 },
+  xam: { ten: 'Tàu cá Trung Quốc xâm phạm', passive: true, turn: 0.45, drop: 1, score: 160, k: 1.4 },
   me: { ten: 'Tàu mẹ Hắc Long', R: 270, turn: 0.28, gun: { range: 260, dmg: 2.5, rate: 5, acc: 0.36, on: 2, off: 1.4 }, rocket: { every: 7, range: 400, n: 3 }, launch: 28, drop: 1, score: 1500, k: 4.2 },
 };
 /** Vũ khí tàu HQ (kịch bản mục 4–5). rate = phát/giây, speed = tốc độ đạn m/s. */

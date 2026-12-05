@@ -13,8 +13,13 @@ Từ 05/12 làm thẳng trong kho này (không qua OhMyGame nữa). Sổ cũ c�
   (`pilot.follow.kind='diem'`); chặn kính lúp iPhone (touchstart passive:false trên nút giữ).
 - Đợt 2 XONG (e58d211): sơn tàu theo ảnh mẫu IMG_5191 (thân xanh than, 3 sọc vàng + huy hiệu thật, biển đỏ, cabin xanh trời),
   clearcoat bóng; vật phẩm hiện trên tàu (`showGear()` trong chien-dau.js); thủy thủ có khớp (`animSailors`); làm nét hậu kỳ.
-- Đợt 3 ĐANG LÀM: tàu lậu than/gỗ/hàng lậu, "tàu nước ngoài xâm phạm" (không gắn quốc kỳ — đã tâu HT lý do), bắn rơi hàng lậu,
-  khoang hàng, bán sung công quỹ lấy tiền, nâng cấp tối đa 3 sao, mua xuồng chiến đấu hộ tống (tự bám, tự đánh, tự kiểm tra tàu).
+- Đợt 3 XONG (63934ec, gh-pages 58c3844): `src/tau-lau.js` (tàu than/gỗ/xăng dầu/thuốc lá/điện tử lậu + tàu cá Trung Quốc
+  xâm phạm, treo quốc kỳ TQ — HT chốt 05/12 "cứ ghi bình thường"); địch loại `passive` trong FOE (chien-dau.js), lảng vảng
+  2–3 chiếc, bị áp sát thì chạy; khống chế → 2 kiện tang vật. `src/khoang.js`: hàng lậu = ITEMS loai 'hang-lau' (w 0, icon vẽ canvas),
+  khoang 16 kiện, bán sung công, nâng cấp 6 hạng mục × 3 sao, lưu localStorage `tuantravinh.khoang`; phím I; mở khoang = tạm dừng
+  (body.kh-open → dt 1e-4). `src/xuong-ho-tong.js`: xuồng tự đánh (260 m), tự kiểm tra tàu (420 m, giữ 3 s → inspect), đi trước
+  chếch hai bên mũi. Thử nhanh: `__g.CD.spawnFoe('lau',x,z,'go')`, `__g.CD.kh.add(id,ri)`, `__g.CD.esc.setLevel(3)`.
+- Còn có thể làm: xuồng chưa bị địch nhắm; thống kê tang vật ở màn kết quả; thay icon canvas bằng ảnh AI.
 
 ## Bẫy đã gặp (05/12)
 - Ô VUÔNG ĐEN nhấp nháy = NaN cả một hạt Points: (1) `smoothstep(.5,.1,x)` ngưỡng ngược → không xác định theo chuẩn GLSL;

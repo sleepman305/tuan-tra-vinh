@@ -3,7 +3,8 @@
  * là các thứ lậu"; "tàu … xâm phạm vùng biển"). Trả về cùng dạng với makePirate() (hai-tac.js) để dùng chung hệ
  * địch của chien-dau.js: súng tự ngắm, thanh máu, cháy, chìm.
  *
- * Tàu nước ngoài KHÔNG gắn quốc kỳ cụ thể (cờ đuôi nheo xám) — đã tâu HT: game mang huy hiệu, tên Chi cục và đăng công khai.
+ * Tàu cá xâm phạm treo quốc kỳ Trung Quốc, nhãn "Tàu cá Trung Quốc xâm phạm" (HT chốt 05/12/2026: "Cứ ghi bình thường chả sao").
+ * Tàu buôn lậu vẫn treo cờ đuôi nheo xám (tàu lậu không treo cờ quốc gia).
  * Hàng trên boong nhìn thấy được, khớp với loại hàng lậu rơi ra khi bắn hạ (khoang.js).
  */
 import * as THREE from 'three';
@@ -28,6 +29,16 @@ const CM = {
   green: mat(0x2f5a46, { roughness: 0.7 }), white: mat(0xe8e8e2, { roughness: 0.6 }), net: mat(0x3d6f3a, { roughness: 1 }),
   bulb: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff2c0).multiplyScalar(2.5) }), flag: mat(0x9aa1a8, { side: THREE.DoubleSide, roughness: 0.85 }),
 };
+/** Quốc kỳ Trung Quốc vẽ canvas (lưới 30×20: sao lớn tâm (5,5) bán kính 3; 4 sao nhỏ bán kính 1 hướng mũi về sao lớn). */
+function cnFlagTex() {
+  const c = document.createElement('canvas'); c.width = 300; c.height = 200; const g = c.getContext('2d');
+  g.fillStyle = '#de2910'; g.fillRect(0, 0, 300, 200); g.fillStyle = '#ffde00';
+  g.translate(300, 0); g.scale(-1, 1); // cờ bay về phía -x nên lật ngang để sao nằm sát cán
+  const star = (cx, cy, r, rot) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = rot + i * Math.PI / 5, rr = i % 2 ? r * 0.382 : r; g.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); } g.closePath(); g.fill(); };
+  star(50, 50, 30, -Math.PI / 2);
+  for (const [x, y] of [[10, 2], [12, 4], [12, 7], [10, 9]]) star(x * 10, y * 10, 10, Math.atan2(5 - y, 5 - x));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
 /** Vân vỏ thép gỉ cho tàu hàng lậu (vẽ canvas một lần). */
 function rustTex() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d');
@@ -94,12 +105,13 @@ export function makeCargoShip(H, type, cargo = 'than') {
       for (const s of [-1, 1]) { const ob = put(box(0.6, 0.9, 0.5, CM.dark), -L * 0.5, dy - 0.2, s * 0.7); ob.rotation.z = 0.2; }
     }
   }
-  // cột + cờ đuôi nheo xám (không quốc kỳ)
+  // cột + cờ: tàu cá xâm phạm treo quốc kỳ (chữ nhật 3:2), tàu buôn lậu cờ đuôi nheo xám
   const mastX = type === 'xam' ? L * 0.18 : -L * 0.33, mBase = dy + (type === 'xam' ? 2.2 : fast ? 1.2 : 2.4), mastH = 3;
   put(cyl(0.05, 0.07, mastH, CM.dark, 8), mastX, mBase + mastH / 2, 0);
-  const fw = 1.4, fh = 0.6, fgeo = new THREE.PlaneGeometry(fw, fh, 12, 4); fgeo.translate(-fw / 2, -fh / 2, 0);
-  { const p = fgeo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * (1 - (-p.getX(i) / fw) * 0.8) - fh * 0.1 * (-p.getX(i) / fw)); }
-  const flagMesh = new THREE.Mesh(fgeo, CM.flag); flagMesh.position.set(mastX - 0.05, mBase + mastH, 0); g.add(flagMesh);
+  const cn = type === 'xam', fw = cn ? 1.5 : 1.4, fh = cn ? 1.0 : 0.6, fgeo = new THREE.PlaneGeometry(fw, fh, 12, 4); fgeo.translate(-fw / 2, -fh / 2, 0);
+  if (!cn) { const p = fgeo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * (1 - (-p.getX(i) / fw) * 0.8) - fh * 0.1 * (-p.getX(i) / fw)); }
+  if (cn) CM.cn ||= new THREE.MeshStandardMaterial({ map: cnFlagTex(), side: THREE.DoubleSide, roughness: 0.8 });
+  const flagMesh = new THREE.Mesh(fgeo, cn ? CM.cn : CM.flag); flagMesh.position.set(mastX - 0.05, mBase + mastH, 0); g.add(flagMesh);
   const flag = { geo: fgeo, base: fgeo.attributes.position.array.slice(), mesh: flagMesh };
   const hp = type === 'xam' ? 130 : fast ? 110 : 180, vmax = type === 'xam' ? 8.5 : fast ? 13 : 7.5;
   return { g, L, B, guns: [], pods: [], flag, hp, vmax };
