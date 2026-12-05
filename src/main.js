@@ -26,6 +26,8 @@ import { initBatNgo } from './bat-ngo.js';
 import { makeGaChoi } from './hon-ga-choi.js';
 import { datNhan, chotNhan } from './nhan.js';
 import { makeTruSo, BASE } from './tru-so.js';
+import { createKhamTau } from './kham-tau.js';
+import { moBienBan } from './bien-ban.js';
 import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/800.css';
@@ -1206,7 +1208,7 @@ const stars = (() => {
  */
 const GOAL = 3, NV = 7;
 const game = {
-  mode: 'truyen', started: false, over: false, t0: 0, tEnd: 0, score: 0, caught: 0, checked: 0,
+  mode: 'truyen', started: false, over: false, t0: 0, tEnd: 0, score: 0, caught: 0, checked: 0, uytin: 100,
   act: false, focus: null, storm: 1, stormTo: 1, bolt: true, flash: 0, flash2: 0, nextBolt: 6, siren: false, mood: 'tuan',
   perf: { acc: 0, n: 0, pr: renderer.getPixelRatio() },
 };
@@ -1594,19 +1596,50 @@ function updateVessels(dt) {
 
 /** Tàu lậu chấp hành lệnh dừng. */
 function stopVessel(s) { s.state = 'dung'; game.score += 50; toast(`Tàu ${s.name} đã dừng máy. Áp sát, giảm tốc để kiểm tra.`, 'info'); }
-/** Kết thúc kiểm tra một tàu: tàu lậu bị tạm giữ, tàu cá hợp lệ được đi tiếp. */
-function inspect(s) {
+/**
+ * Kết thúc kiểm tra một tàu. Tổ tàu HQ kiểm thì mở màn khám tàu (src/kham-tau.js, mục 3 HT duyệt 05/12/2026);
+ * xuồng hộ tống kiểm (auto) thì ra kết quả ngay như bản cũ.
+ * @param {object} s tàu lạ. @param {boolean} [auto] xuồng hộ tống tự kiểm.
+ */
+function inspect(s, auto = false) {
+  if (!auto && khamTau && !khamTau.isOpen()) { s.prog = 0; khamTau.open(s); return; }
   game.checked++; s.state = 'xong';
   if (s.lau) {
     s.res = 'giu'; game.caught++; game.score += 300;
     toast(`Kiểm tra tàu ${s.name}: phát hiện ${s.cargo}. Tạm giữ tàu, lập biên bản!`, 'good');
-    CD.seize(s.cargo); // tang vật vào khoang (khoang.js) để bán sung công quỹ
+    CD.seize(s.cargo, `Tàu ${s.name}`); // tang vật vào khoang (khoang.js) để bán sung công quỹ
     // bản 3: bắt đủ 3 tàu lậu không thắng ngay — mở trận cuối với tàu mẹ Hắc Long (chien-dau.js)
   } else {
     s.res = 'ok'; game.score += 60;
     toast(`Tàu ${s.name}: giấy tờ đầy đủ, hải sản đúng khai báo. Cho tàu đi tiếp.`, 'info');
   }
 }
+/** Trừ/cộng điểm uy tín (0–100) — khám tàu hợp lệ quá kỹ, bỏ lọt tàu lậu, cản trở tàu hàng hợp pháp. */
+function uyTin(dv, why) {
+  const o = game.uytin; game.uytin = Math.max(0, Math.min(100, game.uytin + dv));
+  if (why && game.uytin !== o) toast(`${why} (${dv > 0 ? '+' : ''}${dv} uy tín)`, dv < 0 ? 'bad' : 'good');
+}
+/** Kết quả màn khám tàu. */
+function onKham(s, r) {
+  if (r.khamThua) uyTin(-4 * r.khamThua, `Khám kỹ tàu hợp lệ ${r.khamThua} chỗ, làm chậm hành trình của dân`);
+  if (r.kq === 'thay') {
+    game.checked++; s.state = 'xong'; s.res = 'giu'; game.caught++;
+    const th = r.luot === 1 ? 200 : 100; game.score += 300 + th;
+    toast(`Phát hiện ${s.cargo} cất giấu trên tàu ${s.name}! Tạm giữ tàu, lập biên bản. Thưởng khám đúng +${th}.`, 'good');
+    CD.seize(s.cargo, `Tàu ${s.name}`, r.luot === 1 ? 1 : 0);
+  } else if (r.kq === 'sot') {
+    s.state = 'chay'; s.sneaky = false; s.lost = false; s.warned = false; s.prog = 0; game.score = Math.max(0, game.score - 50);
+    toast(`Không tìm ra hàng — tàu ${s.name} lợi dụng sơ hở nổ máy bỏ chạy! Đuổi theo!`, 'bad');
+  } else if (r.kq === 'lot') {
+    s.state = 'troi'; s.lost = true; s.sneaky = false; s.prog = 0;
+    uyTin(-10, `Bỏ lọt tàu ${s.name}`);
+    setTimeout(() => toast(`Trụ sở: tin báo tàu ${s.name} chở hàng lậu — quay lại chặn bắt!`, 'bad'), 2500);
+  } else {
+    game.checked++; s.state = 'xong'; s.res = 'ok'; game.score += r.khamThua ? 20 : 60;
+    toast(`Tàu ${s.name}: giấy tờ đầy đủ, hàng đúng khai báo. Cho tàu đi tiếp.`, 'info');
+  }
+}
+const khamTau = createKhamTau({ toast, onResult: onKham });
 /** Thắng chuyến tuần tra (bản 3: khi tàu mẹ Hắc Long chìm). @param {string} [msg] dòng thông báo. */
 function win(msg) {
   game.over = true; game.tEnd = performance.now() / 1000; game.mood = 'sang'; game.act = false;
@@ -1627,9 +1660,20 @@ function showEnd() {
       <div class="stat"><i>Điểm nghiệp vụ</i><b>${game.score}</b></div>
       <div class="stat"><i>Thưởng thời gian</i><b>+${bonus}</b></div>
       ${CD.endStats()}
+      <div class="stat"><i>Điểm uy tín</i><b>${game.uytin}/100</b></div>
       <div class="stat total"><i>Tổng điểm</i><b>${total} điểm</b></div>
-    </div>`;
+    </div><button id="bbOpen" class="ghost">Xem biên bản thu giữ</button>`;
+  $('bbOpen').onclick = () => moBienBan(bienBanData(total));
   $('end').hidden = false;
+}
+/**
+ * Số liệu biên bản thu giữ của chuyến tuần tra (bien-ban.js).
+ * @param {number} [diem] tổng điểm hiển thị (màn thắng đã cộng thưởng thời gian).
+ */
+function bienBanData(diem = game.score) {
+  const b = CD.bienBan(), secs = (game.over && game.tEnd ? game.tEnd : performance.now() / 1000) - game.t0;
+  let ten = 'Thuyền trưởng'; try { ten = localStorage.getItem('tuantravinh.ten') || ten; } catch {}
+  return { secs, diem, uytin: game.uytin, batGiu: game.caught, kiem: game.checked, nv: NV, chim: b.chim, khongChe: b.khongChe, log: b.log, mode: b.mode, dot: b.dot, ten };
 }
 
 /** Chọn tàu đang làm việc cùng (gần nhất, ưu tiên tàu đang chạy) và xử lý nút hành động giữ-để-làm. */
@@ -1810,7 +1854,7 @@ function gameTick(dt, now) {
   if (game.started) {
     const el = (game.over ? game.tEnd : now) - game.t0;
     // dòng mục tiêu rút gọn (03/12/2026): bắt lậu · kiểm tra · giờ · điểm (+ hải tặc/tàu mẹ)
-    const s = CD.mode() === 'votan' ? `Vô tận · ${CD.obj()} · ${fmtT(el)} · ${game.score} đ` : `Bắt <b>${game.caught}/${GOAL}</b> · Kiểm ${game.checked}/${NV} · ${fmtT(el)} · ${game.score} đ` + CD.obj();
+    const s = CD.mode() === 'votan' ? `Vô tận · ${CD.obj()} · ${fmtT(el)} · ${game.score} đ` : `Bắt <b>${game.caught}/${GOAL}</b> · Kiểm ${game.checked}/${NV} · ${fmtT(el)} · ${game.score} đ${game.uytin < 100 ? ` · Uy tín <b>${game.uytin}</b>` : ''}` + CD.obj();
     if (objEl.innerHTML !== s) objEl.innerHTML = s;
   }
   // máy yếu: tắt bóng khe trước, rồi hạ dần độ phân giải
@@ -2181,7 +2225,7 @@ const CD = initHaiChien({
   scene, camera, renderer, boat, ship, fwd, shipVel, game, vessels, towers, cam, keys, isMobile, QS,
   waveH: (x, z) => waveH(x, z, t, S.amp), emitW, toast, vesselHull, shadowy, deckY, halfW, sailors: SAILORS,
   getAudio: () => audio, soundOn: () => soundOn, win, gaChoi: GA_CHOI,
-  baseDist: () => truSo.dist(ship.pos.x, ship.pos.z), inspect,
+  baseDist: () => truSo.dist(ship.pos.x, ship.pos.z), inspect, moBienBan: () => moBienBan(bienBanData()),
   /** Kéo tàu về cầu cảng trụ sở (hồi sinh ở chế độ vô tận). */
   toBase: () => { ship.pos.set(BASE.x, 0, BASE.z); ship.head = 0; ship.v = 0; ship.throttle = 0.2; ship.rudder = 0; ship.yawRate = 0; pilotCancel(); },
 });
@@ -2293,7 +2337,7 @@ function beep(f, dur) {
 /** Một khung hình. @param {number} [fixed] bước thời gian cố định (giây) — chỉ cầu nối chơi thử dùng để tua. */
 function frame(fixed) {
   // mở khoang tang vật (khoang.js) = tạm dừng: bước thời gian gần 0 để mọi thứ đứng yên mà không chia cho 0
-  const rawDt = fixed || clock.getDelta(), dt = document.body.classList.contains('kh-open') ? 1e-4 : Math.min(rawDt, 0.05); t += dt;
+  const rawDt = fixed || clock.getDelta(), dt = (document.body.classList.contains('kh-open') || document.body.classList.contains('kt-open')) ? 1e-4 : Math.min(rawDt, 0.05); t += dt;
   fpsAvg += (1 / Math.max(rawDt, 1e-3) - fpsAvg) * 0.05;
   const now = performance.now() / 1000;
 
@@ -2560,7 +2604,7 @@ function fitModel(root, { len, h, rotY = 0, yMin = 0 }) {
   }
 })();
 
-window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot,
+window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot, inspect, bienBanData, moBienBan,
   // chỉ để kiểm thử: vật thể dưới điểm ảnh (px, py)
   pickAt: (px, py) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px / innerWidth * 2 - 1, -py / innerHeight * 2 + 1), camera);
     const vis = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };

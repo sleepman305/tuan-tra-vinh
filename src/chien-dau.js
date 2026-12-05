@@ -395,7 +395,7 @@ export function initHaiChien(ctx) {
   function pick(range) {
     let best = null, bd = range;
     for (const f of foes) if (!f.dead && f.d < bd && !f.passive) { bd = f.d; best = f; }
-    if (!best) for (const f of foes) if (!f.dead && f.d < bd) { bd = f.d; best = f; } // không còn hải tặc mới bắn tàu không vũ trang
+    if (!best) for (const f of foes) if (!f.dead && !f.hid && f.d < bd) { bd = f.d; best = f; } // không còn hải tặc mới bắn tàu không vũ trang
     for (const s of vessels) if (s.lau && s.state === 'chay' && s.d < bd) { bd = s.d; best = s; }
     return best;
   }
@@ -427,6 +427,18 @@ export function initHaiChien(ctx) {
     bullets.push({ p: p0.clone(), d, sp, left: L, hit, tgt, mine, dmg: crit ? dmg * 1.8 : dmg, crit, col, fireCh });
     return d;
   }
+  /**
+   * Đạn địch bắn vào xuồng hộ tống (mục 7): trúng/trượt quyết định lúc bắn như shoot().
+   * @param {THREE.Vector3} p0 đầu nòng @param {object} e xuồng @param {number} acc @param {number} sp @param {number} dmg @param {number[]} col
+   */
+  function shootEsc(p0, e, acc, sp, dmg, col) {
+    const tp = _a.set(e.pos.x, e.g.position.y + 1, e.pos.z), T = p0.distanceTo(tp) / sp, hit = Math.random() < acc;
+    const aimP = tp.clone().add(_b.set(Math.cos(e.head) * e.v * T, 0, -Math.sin(e.head) * e.v * T));
+    if (hit) aimP.add(_b.set(rand(-1.5, 1.5), rand(-0.3, 0.8), rand(-1, 1))); else { const a = Math.random() * 6.283, r = rand(3, 9); aimP.x += Math.cos(a) * r; aimP.z += Math.sin(a) * r; aimP.y = W(aimP.x, aimP.z); }
+    const d = aimP.clone().sub(p0), L = d.length(); d.divideScalar(Math.max(L, 1e-3));
+    bullets.push({ p: p0.clone(), d, sp, left: L, hit, esc: e, mine: false, dmg, col, fireCh: 0 });
+    return d;
+  }
   /** Bay đạn, xử lý trúng/trượt, vẽ vệt. */
   function updateBullets(dt) {
     let slot = 0;
@@ -436,6 +448,7 @@ export function initHaiChien(ctx) {
         b.p.addScaledVector(b.d, b.left);
         if (b.hit) {
           if (b.mine) { if (!b.tgt.dead) { hurtTarget(b.tgt, b.dmg, b.p, b.crit); fx.sparks(b.p, 5); } else fx.splash(b.p, 0.5); }
+          else if (b.esc) esc.hurt(b.esc, b.dmg, b.p);
           else hurtMe(b.dmg, b.p, b.fireCh);
         } else fx.splash(b.p, 0.55);
         bullets.splice(i, 1); continue;
@@ -497,8 +510,10 @@ export function initHaiChien(ctx) {
     fx.explode(p, sp.k); setTimeout(() => !f.gone && fx.explode(_c.set(f.pos.x + rand(-3, 3), f.g.position.y + 2, f.pos.z + rand(-3, 3)), sp.k * 0.6), 280);
     sfx('no', volAt(f.d) * (f.type === 'me' ? 1 : 0.8)); cam.shake = Math.max(cam.shake, clamp(sp.k / (1 + f.d / 60), 0.1, 0.9));
     if (f.passive) { // tàu không vũ trang: 2 kiện tang vật đúng loại hàng chở
-      for (let k = 0; k < 2; k++) vp.drop(f.pos.x + rand(-9, 9), f.pos.z + rand(-9, 9), f.loot, Math.random() < 0.25 ? 2 : Math.random() < 0.5 ? 1 : 0, 'haitac');
+      if (f.cargo === 'xang') addOil(f.pos.x, f.pos.z, 12, true); // tàu xăng dầu chìm: vệt dầu lớn bốc cháy
+      for (let k = 0; k < (f.dumped >= 6 ? 1 : 2); k++) vp.drop(f.pos.x + rand(-9, 9), f.pos.z + rand(-9, 9), f.loot, Math.random() < 0.25 ? 2 : Math.random() < 0.5 ? 1 : 0, 'haitac');
       ctx.toast(`Đã khống chế ${f.ten.toLowerCase()}! Tang vật trôi trên biển — vớt về khoang.`, 'good');
+      (me.khongChe ||= []).push(f.ten);
       return;
     }
     if (f.type === 'me') { vp.dropFrom(f.pos.x, f.pos.z, 'trum'); for (let k = 0; k < 3; k++) vp.drop(f.pos.x + rand(-20, 20), f.pos.z + rand(-20, 20), HT_LOOT[k], 3, 'trum'); }
@@ -545,7 +560,8 @@ export function initHaiChien(ctx) {
           <div class="stat"><i>Tàu mẹ bị đánh chìm</i><b>${bossN - (boss ? 1 : 0)}</b></div>
           <div class="stat total"><i>Điểm</i><b>${game.score}${rec ? ' · KỶ LỤC MỚI!' : ''}</b></div>
           <div class="stat"><i>Kỷ lục</i><b>${nb.dot} đợt · ${nb.diem} đ</b></div></div>
-          <p>Hết 3 mạng. Chế độ vô tận kết thúc.</p>`;
+          <p>Hết 3 mạng. Chế độ vô tận kết thúc.</p><button id="cdBB" class="ghost">Xem biên bản thu giữ</button>`;
+        $('cdBB').onclick = () => ctx.moBienBan && ctx.moBienBan();
         $('cdRevive').hidden = true;
       } else {
         $('cdDeadBody').innerHTML += `<p><b>Còn ${lives} mạng.</b> Tàu được kéo về cầu cảng trụ sở Chi cục, sửa đầy thân tàu.</p>`;
@@ -700,7 +716,7 @@ export function initHaiChien(ctx) {
       hp: m.hp, hpMax: m.hp, vmax: m.vmax, d: 1e9, dead: false, sinkT: 0, gone: false, el, txt: '', orbit: Math.random() < 0.5 ? -1 : 1,
       gunT: m.guns.map(() => rand(0, 0.5)), burst: rand(0, 1), burstOn: false, rocketT: rand(1.5, 3), salvo: 0, salvoT: 0, launchT: FOE[type].launch || 0,
       slow: 0, burn: 0, bumpT: 0, flee: false, hitT: 0, wobble: rand(0, 100),
-      passive, loot, ten: passive && type === 'lau' ? CARGO_KIND[cargo].ten : FOE[type].ten,
+      passive, loot, ten: passive && type === 'lau' ? CARGO_KIND[cargo].ten : FOE[type].ten, cargo: type === 'lau' ? cargo : null, dumped: 0, dumpT: 1.5, oilT: 0, hid: false, hideT: 0,
     };
     foes.push(f); return f;
   }
@@ -749,8 +765,10 @@ export function initHaiChien(ctx) {
       const tx = dx / d, tz = dz / d;
       let ux, uz;
       if (sp.passive) {
-        if (d < 330 || f.hp < f.hpMax) { ux = -tx; uz = -tz; f.v = Math.max(f.v, 2); } // bỏ chạy
+        f.run = d < 330 || f.hp < f.hpMax;
+        if (f.run) { ux = -tx; uz = -tz; f.v = Math.max(f.v, 2); } // bỏ chạy
         else { f.baseH ??= f.head; const a = f.baseH + Math.sin(t * 0.07 + f.wobble) * 0.6; ux = Math.cos(a); uz = -Math.sin(a); }
+        const u = tacticPassive(f, dt, d); if (u) { ux = u[0]; uz = u[1]; }
         if (d > 1700) f.gone = true;
       } else if (f.flee || (game.over && !endlessOn)) { ux = -tx; uz = -tz; if (d > 950) f.gone = true; }
       else {
@@ -759,7 +777,7 @@ export function initHaiChien(ctx) {
       }
       for (const o of foes) { if (o === f || o.dead) continue; const ex = x0 - o.pos.x, ez = z0 - o.pos.z, e = Math.hypot(ex, ez); if (e < 45 && e > 0.1) { ux += ex / e * (45 - e) / 25; uz += ez / e * (45 - e) / 25; } }
       for (const tw of towers) {
-        const ex = x0 - tw.grp.position.x - tw.ox, ez = z0 - tw.grp.position.z - tw.oz, e = Math.hypot(ex, ez) || 1, m = tw.R + 70 - e;
+        const ex = x0 - tw.grp.position.x - tw.ox, ez = z0 - tw.grp.position.z - tw.oz, e = Math.hypot(ex, ez) || 1, m = tw.R + (f.hideTw ? 22 : 70) - e;
         if (m > 0) { ux += (ex / e) * m / 28; uz += (ez / e) * m / 28; }
         if (e < tw.R + 6) { f.pos.x += (ex / e) * (tw.R + 6 - e); f.pos.z += (ez / e) * (tw.R + 6 - e); }
       }
@@ -796,6 +814,7 @@ export function initHaiChien(ctx) {
       }
     }
     if (d < 420) waveFlag(f.m.flag, t, 1 + f.v / 10);
+    if (f.m.anim && d < 360) f.m.anim(t, dt, !!f.run);
     // khói/lửa khi hỏng nặng
     const hpF = f.hp / f.hpMax;
     if (hpF < 0.4) fx.blackSmoke(_a.set(x, f.g.position.y + 2.5, z), f.type === 'me' ? 1.6 : 1, dt, hx * f.v, hz * f.v);
@@ -805,15 +824,21 @@ export function initHaiChien(ctx) {
     for (const gn of f.m.guns) gn.yaw.rotation.y += (wrapA(angW - f.head - gn.yaw.rotation.y)) * (1 - Math.exp(-dt * 4));
     if (me.dead || f.flee || (game.over && !endlessOn) || !game.started || !sp.gun) return;
     // súng máy: bắn theo loạt
-    f.burst -= dt; if (f.burst <= 0) { f.burstOn = !f.burstOn; f.burst = f.burstOn ? sp.gun.on : sp.gun.off; }
-    if (f.burstOn && d < sp.gun.range) {
+    f.burst -= dt; if (f.burst <= 0) {
+      f.burstOn = !f.burstOn; f.burst = f.burstOn ? sp.gun.on : sp.gun.off;
+      // đầu mỗi loạt: có xuồng hộ tống trong tầm, gần hơn tàu HQ (hoặc 35 % ngẫu nhiên) thì loạt này nhắm xuồng
+      f.tE = null;
+      if (f.burstOn) for (const e of esc.list) { if (e.down) continue; const de = Math.hypot(e.pos.x - x, e.pos.z - z); if (de < sp.gun.range && (de < d || Math.random() < 0.35)) { f.tE = e; break; } }
+    }
+    const dAim = f.tE && !f.tE.down ? Math.hypot(f.tE.pos.x - x, f.tE.pos.z - z) : d;
+    if (f.burstOn && dAim < sp.gun.range) {
       f.m.guns.forEach((gn, i) => {
         f.gunT[i] -= dt;
         while (f.gunT[i] <= 0) {
           f.gunT[i] += 1 / sp.gun.rate;
           const p0 = gn.yaw.localToWorld(gn.muzzle.clone());
           const acc = sp.gun.acc * (me.smokeT > 0 ? 0.25 : 1) * (1 - 0.35 * d / sp.gun.range) * (1 - Math.min(0.35, Math.abs(ship.v) / 40));
-          const dir = shoot(p0, null, acc, 380, sp.gun.dmg, [3.2, 0.7, 0.4], 0.03);
+          const dir = f.tE && !f.tE.down ? shootEsc(p0, f.tE, sp.gun.acc * 0.8, 380, sp.gun.dmg, [3.2, 0.7, 0.4]) : shoot(p0, null, acc, 380, sp.gun.dmg, [3.2, 0.7, 0.4], 0.03);
           fx.muzzle(p0, dir, f.type === 'xuong' ? 0.8 : 1); sfx('foe', volAt(d));
         }
       });
@@ -907,7 +932,7 @@ export function initHaiChien(ctx) {
     const mr = maxRange(), tg = mr && !me.dead && game.started ? pick(mr) : null; // mục tiêu đang khoá
     for (const f of foes) {
       const el = f.el;
-      if (f.dead || f.d > 1200) { el.style.display = 'none'; continue; }
+      if (f.dead || f.d > 1200 || f.hid) { el.style.display = 'none'; continue; }
       _a.set(f.pos.x, f.g.position.y + (f.type === 'me' ? 15 : f.type === 'vutrang' ? 10 : 6.5), f.pos.z).project(camera);
       if (_a.z > 1 || Math.abs(_a.x) > 1.05 || Math.abs(_a.y) > 1.05) { el.style.display = 'none'; continue; }
       const txt = `${f.ten} · ${Math.round(f.d)} m`;
@@ -1003,6 +1028,7 @@ export function initHaiChien(ctx) {
     }
     updateLau(dt);
     updatePassive(dt);
+    updateHazards(dt);
     esc.update(dt, t);
     updateMyGuns(dt);
     updateBullets(dt);
@@ -1016,6 +1042,102 @@ export function initHaiChien(ctx) {
       gaSeen = true; ctx.toast('Hòn Gà Chọi — biểu tượng của vịnh Hạ Long, Di sản thiên nhiên thế giới.', 'info');
     }
     updateHud(dt); updateUi(dt, t);
+  }
+
+  // ---------- Tàu lậu biết đối phó (HT duyệt "làm hết" 05/12/2026, mục 2) ----------
+  // - tàu gỗ lậu bị đuổi gắt (< 280 m) vứt từng cây gỗ xuống biển cho nhẹ, chạy nhanh dần; gỗ trôi là chướng ngại: đâm vào mất máu, tụt tốc;
+  // - tàu xăng dầu trúng đạn thì rò dầu thành vệt loang sau lái; đang cháy hoặc hỏng nặng thì vệt dầu bốc cháy, chạy qua là bén lửa;
+  // - xuồng hàng điện tử lậu chạy tới đảo đá gần nhất, nấp sau đảo: khuất tầm nhìn thì mất dấu trên ra-đa, nhãn, khung ngắm.
+  const hzLogs = [], hzOil = [];
+  let hzToast = {};
+  const tip = (k, msg) => { if (!hzToast[k]) { hzToast[k] = 1; ctx.toast(msg, 'bad'); } };
+  /** Khoảng cách từ điểm (px,pz) tới đoạn thẳng (ax,az)–(bx,bz). */
+  const segD = (px, pz, ax, az, bx, bz) => { const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1, u = clamp(((px - ax) * vx + (pz - az) * vz) / l2, 0, 1); return Math.hypot(px - ax - vx * u, pz - az - vz * u); };
+  /**
+   * Chiến thuật riêng của từng loại tàu lậu khi đang bị đuổi. Gọi trong updateFoe với tàu passive.
+   * @returns {number[]|null} hướng lái mới [ux, uz] (xuồng trốn đảo) hoặc null để giữ hướng bỏ chạy thường.
+   */
+  function tacticPassive(f, dt, d) {
+    if (f.cargo === 'go' && f.run && d < 280 && f.m.logs.length) {
+      f.dumpT -= dt;
+      if (f.dumpT <= 0) { f.dumpT = rand(2.6, 4); dumpLog(f); }
+    }
+    if (f.cargo === 'xang' && f.hp < f.hpMax * 0.85) {
+      f.oilT -= dt;
+      if (f.oilT <= 0) { f.oilT = 0.8; const hx = Math.cos(f.head), hz = -Math.sin(f.head); addOil(f.pos.x - hx * f.m.L * 0.55, f.pos.z - hz * f.m.L * 0.55, rand(4, 6.5), f.burn > 0 || f.hp < f.hpMax * 0.45); }
+    }
+    if (f.cargo === 'dientu') {
+      // khuất sau đảo: đường ngắm tàu HQ → xuồng cắt qua thân đảo
+      f.hid = !f.dead && d > 60 && towers.some(tw => segD(tw.grp.position.x + tw.ox, tw.grp.position.z + tw.oz, ship.pos.x, ship.pos.z, f.pos.x, f.pos.z) < tw.R * 0.8);
+      if (f.hid) { f.hideT += dt; tip('nap', 'Xuồng điện tử lậu nấp sau đảo đá — mất dấu trên ra-đa! Vòng qua đảo để tìm.'); }
+      if (f.run && !f.hideTw && f.hideT < 40) {
+        let best = null, bd = 750; for (const tw of towers) { const e = Math.hypot(tw.grp.position.x + tw.ox - f.pos.x, tw.grp.position.z + tw.oz - f.pos.z); if (e < bd) { bd = e; best = tw; } }
+        f.hideTw = best;
+      }
+      if (f.hideTw && f.hideT < 40) {
+        const tw = f.hideTw, cx = tw.grp.position.x + tw.ox, cz = tw.grp.position.z + tw.oz;
+        let ax = cx - ship.pos.x, az = cz - ship.pos.z; const al = Math.hypot(ax, az) || 1;
+        const gx = cx + ax / al * (tw.R + 30), gz = cz + az / al * (tw.R + 30), ex = gx - f.pos.x, ez = gz - f.pos.z, e = Math.hypot(ex, ez) || 1;
+        if (e < 18) f.v *= Math.exp(-dt * 1.5);
+        return [ex / e, ez / e];
+      }
+      if (f.hideT >= 40) f.hideTw = null; // nấp lâu không ai tìm → bỏ đi
+    }
+    return null;
+  }
+  const LOG_LEN = 6;
+  /** Tàu gỗ vứt cây gỗ trên cùng xuống mạn: tách khỏi tàu thành vật trôi, tàu nhẹ đi chạy nhanh hơn. */
+  function dumpLog(f) {
+    const lg = f.m.logs.shift(); if (!lg) return;
+    scene.attach(lg); f.dumped++; f.vmax = Math.min(f.m.vmax * 1.45, f.vmax * 1.05);
+    const hx = Math.cos(f.head), hz = -Math.sin(f.head), side = Math.random() < 0.5 ? -1 : 1;
+    const o = { o: lg, x: lg.position.x, z: lg.position.z, yaw: f.head + rand(-0.5, 0.5), vx: hz * side * -3.5 + hx * f.v * 0.3, vz: -hx * side * -3.5 + hz * f.v * 0.3, life: 75, hitT: 0, spin: rand(-0.4, 0.4) };
+    o.o.rotation.set(0, o.yaw, 0); hzLogs.push(o);
+    fx.splash(_a.set(o.x, W(o.x, o.z), o.z), 1.3); sfx('nuoc', volAt(f.d) * 0.5);
+    tip('go', 'Tàu gỗ lậu vứt hàng xuống biển để chạy cho nhanh — tránh gỗ trôi!');
+  }
+  /** Thêm một vệt dầu loang (r: bán kính đầy đủ, m; burning: đang cháy). Tối đa 28 vệt, vệt cũ nhất bị thay. */
+  const OIL_G = new THREE.PlaneGeometry(2, 2, 6, 6); OIL_G.rotateX(-Math.PI / 2);
+  const oilTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, 'rgba(14,12,10,.92)'); gr.addColorStop(0.55, 'rgba(22,18,16,.8)'); gr.addColorStop(0.8, 'rgba(70,40,90,.45)'); gr.addColorStop(0.9, 'rgba(40,110,120,.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+  function addOil(x, z, r, burning) {
+    if (hzOil.length >= 28) { const old = hzOil.shift(); scene.remove(old.m); old.m.geometry.dispose(); old.m.material.dispose(); }
+    const m = new THREE.Mesh(OIL_G.clone(), new THREE.MeshStandardMaterial({ map: oilTex, transparent: true, depthWrite: false, roughness: 0.05, metalness: 0.6, polygonOffset: true, polygonOffsetFactor: -4 }));
+    m.renderOrder = 2; m.frustumCulled = false; m.position.set(x, 0, z); m.rotation.y = rand(0, 6); scene.add(m);
+    hzOil.push({ m, x, z, r: r * 0.35, rMax: r, life: 50, burn: burning ? rand(16, 24) : 0, base: OIL_G.attributes.position.array.slice() });
+  }
+  /** Cập nhật gỗ trôi (trôi, nổi theo sóng, va chạm tàu HQ) và vệt dầu (loang rộng, phủ theo sóng, cháy, bén lửa tàu HQ). */
+  function updateHazards(dt) {
+    for (let i = hzLogs.length - 1; i >= 0; i--) {
+      const o = hzLogs[i]; o.life -= dt; o.hitT -= dt;
+      o.vx *= Math.exp(-dt * 0.6); o.vz *= Math.exp(-dt * 0.6); o.x += o.vx * dt; o.z += o.vz * dt; o.yaw += o.spin * dt * 0.2;
+      const sink = o.life < 3 ? (3 - o.life) * 0.4 : 0;
+      o.o.position.set(o.x, W(o.x, o.z) - 0.05 - sink, o.z); o.o.rotation.set(Math.sin(o.life * 1.3) * 0.08, o.yaw, Math.sin(o.life * 0.9) * 0.05);
+      const dx = Math.cos(o.yaw) * LOG_LEN / 2, dz = -Math.sin(o.yaw) * LOG_LEN / 2;
+      if (o.hitT <= 0 && !me.dead && segD(ship.pos.x, ship.pos.z, o.x - dx, o.z - dz, o.x + dx, o.z + dz) < 4.2) {
+        o.hitT = 2; const sp = Math.abs(ship.v);
+        if (sp > 2.5) { hurtMe(3 + sp * 0.6, _a.set(o.x, W(o.x, o.z) + 1, o.z)); ship.v *= 0.45; tip('dam', 'Tàu HQ đâm phải gỗ trôi! Giảm tốc khi đi qua bãi gỗ.'); }
+        const nx = o.x - ship.pos.x, nz = o.z - ship.pos.z, nl = Math.hypot(nx, nz) || 1; o.vx += nx / nl * 3; o.vz += nz / nl * 3; o.spin = rand(-2, 2);
+      }
+      if (o.life <= 0) { scene.remove(o.o); hzLogs.splice(i, 1); }
+    }
+    for (let i = hzOil.length - 1; i >= 0; i--) {
+      const s = hzOil[i]; s.life -= dt; s.r += (s.rMax - s.r) * (1 - Math.exp(-dt * 0.5));
+      const dd = Math.hypot(s.x - ship.pos.x, s.z - ship.pos.z);
+      if (dd < 450) {
+        const p = s.m.geometry.attributes.position, b = s.base, c = Math.cos(s.m.rotation.y), sn = Math.sin(s.m.rotation.y);
+        for (let k = 0; k < p.count; k++) { const lx = b[k * 3] * s.r, lz = b[k * 3 + 2] * s.r; p.setXYZ(k, lx, W(s.x + lx * c + lz * sn, s.z - lx * sn + lz * c) + 0.09, lz); }
+        p.needsUpdate = true;
+      }
+      s.m.material.opacity = clamp(s.life / 8, 0, 1);
+      if (s.burn > 0) {
+        s.burn -= dt;
+        if (dd < 600) for (let k = 0; k < 2; k++) { const a = rand(0, 6.28), rr = Math.sqrt(Math.random()) * s.r * 0.7; fx.burn(_a.set(s.x + Math.cos(a) * rr, W(s.x, s.z) + 0.4, s.z + Math.sin(a) * rr), 0.9, dt); }
+        if (dd < s.r * 0.85 + 3 && !me.dead && me.fireproof <= 0 && me.burning <= 0) { ignite(); tip('dau', 'Chạy qua vệt dầu đang cháy — tàu HQ bén lửa!'); }
+      }
+      if (s.life <= 0) { scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); hzOil.splice(i, 1); }
+    }
   }
 
   // ---------- Khoang tang vật, nâng cấp sao, xuồng hộ tống (lệnh HT 05/12/2026; khoang.js, xuong-ho-tong.js) ----------
@@ -1035,7 +1157,7 @@ export function initHaiChien(ctx) {
   }
   const kh = createKhoang({ toast: ctx.toast, sfx, onStar: applyStar });
   const esc = createEscorts({
-    scene, ship, boat, H, W, foes, vessels, towers, fx, sfx, shoot, emitW: ctx.emitW, inspect: s => ctx.inspect(s), toast: ctx.toast,
+    scene, ship, boat, H, W, foes, vessels, towers, fx, sfx, shoot, emitW: ctx.emitW, inspect: (s, auto) => ctx.inspect(s, auto), toast: ctx.toast, camera, marks: $('marks'),
     fire: () => me.fire, started: () => game.started && !me.dead && !(game.over && !endlessOn),
   });
   let passT = 6;
@@ -1076,7 +1198,7 @@ export function initHaiChien(ctx) {
     radar(c, P, R, k) {
       vp.radar(c, P, R, k, me.radar);
       for (const f of foes) {
-        if (f.dead) continue;
+        if (f.dead || f.hid) continue;
         let [x, y] = P(f.pos.x, f.pos.z); const out = Math.hypot(x - R, y - R) > R - 6;
         if (out) { if (!me.radar && f.type !== 'me') continue; const a = Math.atan2(y - R, x - R); x = R + Math.cos(a) * (R - 6); y = R + Math.sin(a) * (R - 6); }
         const [x2, y2] = P(f.pos.x + Math.cos(f.head) * 10, f.pos.z - Math.sin(f.head) * 10), a = Math.atan2(y2 - y, x2 - x), s = f.type === 'me' ? 7 : 5;
@@ -1088,7 +1210,7 @@ export function initHaiChien(ctx) {
     map(c, P) {
       vp.map(c, P);
       c.font = '700 12px -apple-system,Segoe UI,Roboto,Arial'; c.textAlign = 'center';
-      for (const f of foes) { if (f.dead) continue; const [x, y] = P(f.pos.x, f.pos.z); c.fillStyle = f.passive ? '#ff9f1a' : '#ff3b30'; c.beginPath(); c.moveTo(x, y - 7); c.lineTo(x + 6, y + 5); c.lineTo(x - 6, y + 5); c.fill(); c.fillText(f.ten, x, y - 11); }
+      for (const f of foes) { if (f.dead || f.hid) continue; const [x, y] = P(f.pos.x, f.pos.z); c.fillStyle = f.passive ? '#ff9f1a' : '#ff3b30'; c.beginPath(); c.moveTo(x, y - 7); c.lineTo(x + 6, y + 5); c.lineTo(x - 6, y + 5); c.fill(); c.fillText(f.ten, x, y - 11); }
       for (const e of esc.list) { const [x, y] = P(e.pos.x, e.pos.z); c.fillStyle = '#4fb3ff'; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); }
     },
     /** Phần thêm vào dòng mục tiêu đầu màn hình. */
@@ -1099,11 +1221,13 @@ export function initHaiChien(ctx) {
       if (boss) return ` · <b>Tàu mẹ ${Math.round(100 * boss.hp / boss.hpMax)} %</b>`;
       return n ? ` · Hải tặc <b>${n}</b>` : ''; // tên chương đã có ở băng-rôn, không nhắc lại
     },
-    kh, esc, seize: c => kh.seize(c), spawnFoe, // spawnFoe: cho cầu nối chơi thử gọi tàu lậu ra gần
+    kh, esc, seize: (c, nguon, them) => kh.seize(c, nguon, them), spawnFoe,
+    /** Số liệu cho biên bản thu giữ (bien-ban.js). */
+    bienBan: () => ({ log: kh.log.slice(), khongChe: (me.khongChe || []).slice(), chim: me.kills, mode, dot: waveN }), // spawnFoe: cho cầu nối chơi thử gọi tàu lậu ra gần
     /** Hai ô thống kê hải chiến cho màn kết quả. */
     endStats: () => `<div class="stat"><i>Hải tặc bị đánh chìm</i><b>${me.kills}</b></div><div class="stat"><i>Vật phẩm đã vớt</i><b>${me.picked}</b></div>`,
     /** Các vật thể hiệu ứng cần ẩn khi tính bóng khe (GTAO). */
-    aoHide: () => [...fx.objects, ...vp.objects(), ...missiles.map(o => o.m), ...rockets.map(o => o.m)],
+    aoHide: () => [...fx.objects, ...vp.objects(), ...hzOil.map(o => o.m), ...missiles.map(o => o.m), ...rockets.map(o => o.m)],
     /** Trạng thái cho cầu nối chơi thử. */
     snap: () => ({ chap, hp: Math.round(me.hp), hpMax: me.hpMax, armor: me.armor, fire: me.fire, spd: me.spd, lai: me.lai, burning: me.burning > 0, dead: me.dead,
       wp: { ...me.wp }, ammo: me.ammo, missiles: me.missiles, items: { ...me.items }, kills: me.kills, picked: me.picked,

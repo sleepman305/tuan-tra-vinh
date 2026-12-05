@@ -226,9 +226,11 @@ export function createKhoang(ctx) {
 
   /**
    * Đưa một kiện tang vật vào khoang. @param {string} id mã LOOT. @param {number} ri độ hiếm.
+   * @param {string} [nguon] nguồn thu giữ ghi vào biên bản chuyến tuần tra (bien-ban.js), mặc định vớt trên biển.
    * @returns {string} dòng hiện trên thẻ vật phẩm.
    */
-  function add(id, ri) {
+  function add(id, ri, nguon = 'Tang vật vớt trên biển') {
+    log.push({ nguon, id, gia: val({ id, ri }) });
     if (st.hang.length >= SUC_CHUA) {
       // khoang đầy: tự bán kiện rẻ nhất để chỗ cho kiện mới (đỡ phiền người chơi giữa trận)
       let mi = 0; st.hang.forEach((h, i) => { if (val(h) < val(st.hang[mi])) mi = i; });
@@ -239,12 +241,17 @@ export function createKhoang(ctx) {
     btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse');
     return `Vào khoang · trị giá ~${fmtTien(val({ id, ri }))} · ${st.hang.length}/${SUC_CHUA}`;
   }
-  /** Thu giữ tang vật khi kiểm tra tàu lậu (1–2 kiện theo loại hàng). */
-  function seize(cargoTxt) {
-    const id = lootOfCargo(cargoTxt), n = 1 + (Math.random() < 0.5 ? 1 : 0);
-    for (let k = 0; k < n; k++) add(id, Math.random() < 0.3 ? 2 : 1);
+  /** Nhật ký thu giữ của chuyến tuần tra đang chơi (không lưu qua lần chơi sau) — nguồn số liệu biên bản. */
+  const log = [];
+  /**
+   * Thu giữ tang vật khi kiểm tra tàu lậu (1–2 kiện theo loại hàng, cộng thêm `them` kiện khi khám trúng ngay).
+   * @param {string} cargoTxt hàng lậu phát hiện. @param {string} [nguon] tên tàu. @param {number} [them]
+   */
+  function seize(cargoTxt, nguon = 'Tàu lậu', them = 0) {
+    const id = lootOfCargo(cargoTxt), n = 1 + (Math.random() < 0.5 ? 1 : 0) + them;
+    for (let k = 0; k < n; k++) add(id, Math.random() < 0.3 ? 2 : 1, nguon);
     ctx.toast(`Thu giữ ${n} kiện tang vật vào khoang (phím I hoặc nút Khoang để bán sung công).`, 'info');
   }
   render(); btn.classList.remove('on');
-  return { add, seize, stars: st.sao, open, close, isOpen: () => !md.hidden, show: () => btn.classList.add('on') };
+  return { add, seize, log, stars: st.sao, open, close, isOpen: () => !md.hidden, show: () => btn.classList.add('on') };
 }
