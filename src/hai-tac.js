@@ -7,6 +7,7 @@
  * Căn cứ chỉ số: docs/kich-ban-hai-chien.md mục 5.
  */
 import * as THREE from 'three';
+import { imgAI } from './anh-ai.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /** Đầu lâu xương chéo vẽ lên canvas tại (x, y) cỡ s. */
@@ -50,6 +51,8 @@ function hullSkin(type) {
   }
   for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${(0.015 + Math.random() * 0.03).toFixed(3)})`; g.fillRect(Math.random() * W, Math.random() * H, 3 + Math.random() * 25, 2 + Math.random() * 8); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  // phủ ảnh tôn gỉ do Flow vẽ (HT yêu cầu 05/12/2026): overlay giữ sơn đen-đỏ, thêm gỉ, đinh tán, mối hàn
+  imgAI('thep-gi').then(im => { g.save(); g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.75; for (let x = 0; x < W; x += W / 3) g.drawImage(im, x, 0, W / 3 + 1, H); g.restore(); t.needsUpdate = true; }).catch(() => {});
   return (SKIN[type] = t);
 }
 let FLAG_TEX = null;

@@ -13,6 +13,7 @@
  * @returns {{ update(dt:number, t:number):void, onHorn():void, trigger(name:string):void }}
  */
 import * as THREE from 'three';
+import { texAI } from './anh-ai.js';
 
 const TT = {
   caheo: ['🐬', 'Bạn đồng hành của vịnh', 'Đàn cá heo chạy theo mũi tàu'],
@@ -174,35 +175,77 @@ export function initBatNgo(ctx) {
   }
 
   // ========== 2. THUYỀN BUỒM NÂU ==========
+  /**
+   * Thuyền buồm ba lá vịnh Hạ Long — dựng lại 05/12/2026 theo nguyên mẫu (HT chê bản cũ "xấu quá"):
+   * thân gỗ dài thấp đóng từ ba tấm ván (một đáy, hai mạn), đuôi cong vểnh có mui vòm đan tre, mũi hếch;
+   * ba buồm cánh dơi nhuộm củ nâu, đỉnh buồm vút cao về phía lái, nan tre ngang, mép sau lượn sóng giữa các nan.
+   * Nguồn: VOV 29/6/2026 (thuyền ba lá hai/ba buồm cánh dơi), Dân trí 11/02/2026 (buồm nhuộm củ nâu); ảnh mẫu Flow vẽ.
+   * Chất liệu: vải buồm + ván gỗ do Flow vẽ (src/anh-ai.js), chưa nạp xong thì dùng màu trơn.
+   */
   function makeJunk() {
     const g = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: 0x4a2c19, roughness: 0.85 }), dark = new THREE.MeshStandardMaterial({ color: 0x23160d, roughness: 0.9 });
-    // thân: dải hông nhìn ngang (đuôi cao, mũi vểnh) đùn theo bề ngang, rồi bóp nhọn hai đầu
-    const pr = new THREE.Shape(); pr.moveTo(-11, 2.9); pr.quadraticCurveTo(-10, 0.2, -7, -1.1); pr.lineTo(8, -1.1); pr.quadraticCurveTo(10.6, -0.4, 11.4, 2.2); pr.lineTo(10, 1.2); pr.quadraticCurveTo(0, 0.8, -9.6, 1.7); pr.lineTo(-11, 2.9);
-    const hg = new THREE.ExtrudeGeometry(pr, { depth: 5.4, bevelEnabled: true, bevelSize: 0.2, bevelThickness: 0.2, bevelSegments: 2, steps: 1, curveSegments: 10 }); hg.translate(0, 0, -2.7);
-    const hp = hg.attributes.position; for (let i = 0; i < hp.count; i++) { const x = hp.getX(i); hp.setZ(i, hp.getZ(i) * (1 - 0.62 * Math.pow(Math.min(1, Math.abs(x) / 11.4), 2.2))); } hg.computeVertexNormals();
-    const hull = new THREE.Mesh(hg, wood); g.add(hull);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(5, 1.7, 3.4), dark); cabin.position.set(-6.2, 2.2, 0); g.add(cabin);
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 5.4, 12, 1, false, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0x7b5a32, roughness: 0.95 }));
-    roof.rotation.z = Math.PI / 2; roof.scale.set(0.45, 1, 1); roof.position.set(-6.2, 3.05, 0); g.add(roof); // nửa ống nằm dọc thân, ép dẹt
-    // ba cột buồm, buồm cánh dơi có nan tre
-    const sailMat = new THREE.MeshStandardMaterial({ color: 0x9b4422, roughness: 0.92, side: THREE.DoubleSide, emissive: 0x5a1a08, emissiveIntensity: 0.35 });
-    const batten = new THREE.MeshStandardMaterial({ color: 0x2b1b10, roughness: 0.9 });
-    const sails = [];
-    for (const [mx, H, Wd] of [[2, 15, 8.4], [7.4, 11.5, 6.2], [-4.2, 9.5, 5.2]]) {
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, H + 2, 8), batten); mast.position.set(mx, 1 + (H + 2) / 2, 0); g.add(mast);
-      const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(Wd * 0.95, 0); s.quadraticCurveTo(Wd * 1.12, H * 0.45, Wd * 0.88, H * 0.85); s.lineTo(Wd * 0.42, H); s.lineTo(0, H * 0.92); s.lineTo(0, 0);
-      const sg = new THREE.ShapeGeometry(s, 12); sg.translate(-Wd * 0.72, 0, 0);
-      const sp = new THREE.Group(); sp.position.set(mx, 2.2, 0); g.add(sp);
-      const sail = new THREE.Mesh(sg, sailMat); sp.add(sail);
-      for (let k = 0; k <= 6; k++) { const y = (H * k) / 6.6, w = Wd * (k < 4 ? 1 : 1 - (k - 3) * 0.17); const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.09, 0.09), batten); b.position.set(-Wd * 0.72 + w / 2, y, 0.06); sp.add(b); }
-      sp.rotation.y = 0.32; sails.push(sp);
+    const wood = new THREE.MeshStandardMaterial({ color: 0x3a2416, roughness: 0.82 }), dark = new THREE.MeshStandardMaterial({ color: 0x1f140c, roughness: 0.9 });
+    const bamboo = new THREE.MeshStandardMaterial({ color: 0xd9b373, roughness: 0.7 });
+    texAI('go-than', 1 / 7, 1 / 3, t => { wood.map = t; wood.color.set(0xe0d2c4); wood.needsUpdate = true; });
+    // thân: dải hông nhìn ngang — đáy phẳng, mạn thấp giữa thân, đuôi vểnh cao, mũi hếch
+    const pr = new THREE.Shape();
+    pr.moveTo(-12.2, 3.0); pr.quadraticCurveTo(-11.4, 0.6, -9, -0.9); pr.lineTo(8.6, -0.9); pr.quadraticCurveTo(11.4, -0.3, 12.2, 2.5);
+    pr.lineTo(11.5, 2.3); pr.quadraticCurveTo(6, 0.95, 0, 0.95); pr.quadraticCurveTo(-8, 0.95, -11.6, 2.75); pr.lineTo(-12.2, 3.0);
+    const hg = new THREE.ExtrudeGeometry(pr, { depth: 4.6, bevelEnabled: true, bevelSize: 0.15, bevelThickness: 0.15, bevelSegments: 2, steps: 1, curveSegments: 14 }); hg.translate(0, 0, -2.3);
+    const hp = hg.attributes.position; for (let i = 0; i < hp.count; i++) { const x = hp.getX(i); hp.setZ(i, hp.getZ(i) * (1 - 0.7 * Math.pow(Math.min(1, Math.abs(x) / 12.2), 2.4))); } hg.computeVertexNormals();
+    g.add(new THREE.Mesh(hg, wood));
+    // sàn ván + mép mạn (đè lên đỉnh khối thân cho thấy lòng thuyền)
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(17, 0.12, 3.6), new THREE.MeshStandardMaterial({ color: 0x5a3c24, roughness: 0.9 })); deck.position.set(0, 1.02, 0); g.add(deck);
+    for (const sd of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(19, 0.22, 0.16), dark); r.position.set(0, 1.12, sd * 1.95); g.add(r); }
+    // mui vòm đan tre ở phía lái
+    const weave = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+      x.fillStyle = '#a7814a'; x.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) { x.fillStyle = (i + j) % 2 ? '#c9a362' : '#8f6b3a'; if ((i + j) % 2) x.fillRect(i * 8, j * 8 + 1, 8, 6); else x.fillRect(i * 8 + 1, j * 8, 6, 8); }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 3); t.colorSpace = THREE.SRGBColorSpace; return t;
+    })();
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 4.4, 18, 1, true, 0, Math.PI), new THREE.MeshStandardMaterial({ map: weave, roughness: 0.95, side: THREE.DoubleSide }));
+    roof.rotation.z = Math.PI / 2; roof.position.set(-6.6, 1.1, 0); g.add(roof);
+    for (const ex of [-8.8, -4.4]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.07, 6, 18, Math.PI), dark); ring.rotation.y = Math.PI / 2; ring.position.set(ex, 1.1, 0); g.add(ring); }
+    const door = new THREE.Mesh(new THREE.CircleGeometry(1.2, 16, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0x120a05 })); door.rotation.y = Math.PI / 2; door.position.set(-4.38, 1.1, 0); g.add(door);
+    // ba buồm cánh dơi: lưới tứ giác (chân buồm → sào đỉnh), phồng gió, mép sau lượn giữa các nan
+    const sailMat = new THREE.MeshStandardMaterial({ color: 0x6e2418, roughness: 0.95, side: THREE.DoubleSide, emissive: 0x3a0e06, emissiveIntensity: 0.25 });
+    texAI('vai-buom', 1, 1, t => { sailMat.map = t; sailMat.color.set(0xe6cfc6); sailMat.emissiveIntensity = 0.12; sailMat.needsUpdate = true; });
+    const sails = [], NB = 7;
+    for (const [mx, H, Wd] of [[-3.9, 10.2, 4.8], [3.2, 12.8, 7.4], [8.5, 9.9, 6.1]]) {
+      const P = { af: [-0.83 * Wd, 0], ff: [0.17 * Wd, 0], lt: [0.14 * Wd, 0.55 * H], pk: [-0.3 * Wd, H] };
+      const at2 = (s, t) => { const ax = P.af[0] + (P.pk[0] - P.af[0]) * t, ay = P.af[1] + (P.pk[1] - P.af[1]) * t, bx = P.ff[0] + (P.lt[0] - P.ff[0]) * t, by = P.ff[1] + (P.lt[1] - P.ff[1]) * t; return [ax + (bx - ax) * s, ay + (by - ay) * s]; };
+      const NS = 12, NT = NB * 4 + 4, pos = [], uv = [], idx = [];
+      for (let j = 0; j <= NT; j++) for (let i = 0; i <= NS; i++) {
+        const s = i / NS, t = j / NT; let [x, y] = at2(s, t);
+        const ft = (t * (NB + 1)) % 1, sc = Math.sin(Math.PI * ft) * (1 - s) ** 5; x -= sc * 0.28; // mép sau phình giữa hai nan
+        const z = Math.sin(Math.PI * s) * (0.55 + 0.35 * Math.sin(Math.PI * t)) * (Wd / 7) + sc * 0.2;
+        pos.push(x, y, z); uv.push(s, t);
+      }
+      for (let j = 0; j < NT; j++) for (let i = 0; i < NS; i++) { const a0 = j * (NS + 1) + i, b0 = a0 + 1, c0 = a0 + NS + 1, d0 = c0 + 1; idx.push(a0, b0, d0, a0, d0, c0); }
+      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setIndex(idx); sg.computeVertexNormals();
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.17, H * 0.75 + 2.5, 8), dark); mast.position.set(mx, 1 + (H * 0.75 + 2.5) / 2, 0); g.add(mast);
+      const sp = new THREE.Group(); sp.position.set(mx, 1.75, 0.22); g.add(sp);
+      sp.add(new THREE.Mesh(sg, sailMat));
+      // nan tre (kể cả chân buồm và sào đỉnh) bám theo mặt buồm
+      for (let k = 0; k <= NB + 1; k++) {
+        const t = k / (NB + 1), pts = [];
+        for (let i = 0; i <= 6; i++) { const s = i / 6, [x, y] = at2(s, t); pts.push(new THREE.Vector3(x, y, Math.sin(Math.PI * s) * (0.55 + 0.35 * Math.sin(Math.PI * t)) * (Wd / 7) + 0.05)); }
+        const r = k === 0 || k === NB + 1 ? 0.1 : 0.065;
+        sp.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, r, 5), bamboo));
+      }
+      // dây lèo từ các nan về một điểm sau chân buồm
+      const ln = []; const o = new THREE.Vector3(P.af[0] - 1.2, -0.6, 0);
+      for (let k = 1; k <= NB; k += 2) { const [x, y] = at2(0, k / (NB + 1)); ln.push(o.clone(), new THREE.Vector3(x, y, 0.05)); }
+      sp.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ln), new THREE.LineBasicMaterial({ color: 0x2a1e14, transparent: true, opacity: 0.7 })));
+      sp.rotation.y = 0.28; sails.push(sp);
     }
-    // ông lái đội nón lá + đèn lồng đỏ
-    const man = new THREE.Group(); man.position.set(-9.4, 2.4, 0.6); g.add(man);
+    // ông lái đội nón lá ở đuôi + đèn lồng đỏ
+    const man = new THREE.Group(); man.position.set(-10.2, 1.6, 0.4); g.add(man);
     at(man, new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.6, 4, 8), new THREE.MeshStandardMaterial({ color: 0x3b4a5a, roughness: 0.9 })), 0.5);
     const hat = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.32, 16), new THREE.MeshStandardMaterial({ color: 0xd8c08a, roughness: 0.8 })); hat.position.y = 1.18; man.add(hat);
-    const lan = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), new THREE.MeshStandardMaterial({ color: 0xff3a1a, emissive: 0xff3010, emissiveIntensity: 2.2 })); lan.position.set(-10.6, 3.7, 0); g.add(lan);
+    const tiller = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), dark); tiller.rotation.z = 1.2; tiller.position.set(-11, 2.1, 0); g.add(tiller);
+    const lan = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 8), new THREE.MeshStandardMaterial({ color: 0xff3a1a, emissive: 0xff3010, emissiveIntensity: 2.2 })); lan.position.set(-11.4, 3.5, 0); g.add(lan);
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     g.visible = false; scene.add(g); return { g, sails };
   }
@@ -229,7 +272,7 @@ export function initBatNgo(ctx) {
     jk.x += Math.cos(jk.h) * jk.v * dt; jk.z -= Math.sin(jk.h) * jk.v * dt;
     const w = W(jk.x, jk.z);
     junk.g.position.set(jk.x, w - 0.15, jk.z); junk.g.rotation.set(Math.sin(T * 0.8) * 0.035, jk.h, Math.sin(T * 0.6 + 1) * 0.025, 'YXZ');
-    junk.sails.forEach((s, i) => { s.rotation.y = 0.32 + Math.sin(T * 0.5 + i) * 0.04; });
+    junk.sails.forEach((s, i) => { s.rotation.y = 0.28 + Math.sin(T * 0.5 + i) * 0.04; });
     const d = Math.hypot(jk.x - ship.pos.x, jk.z - ship.pos.z);
     if (!jk.met && d < 140) {
       jk.met = true; ctx.toast('Thuyền buồm nâu trôi ngang — dáng xưa của vịnh Hạ Long.', 'info'); award('buom');
@@ -408,6 +451,7 @@ export function initBatNgo(ctx) {
   return {
     onHorn, trigger,
     /** Trạng thái cho cầu nối chơi thử. */
+    jk, // kiểm thử: đặt thuyền buồm (jk.x, jk.z, jk.h)
     snap: () => ({ test: TEST, caheo: dol.on, buom: jk.on, dulich: cr.on, phaohoa: fw.on, co: flagGroup.visible, huyhieu: bOn ? badge.querySelector('b').textContent : '', chao: cr.honked, tauDL: cr.on ? [Math.round(cr.x - ship.pos.x), Math.round(cr.z - ship.pos.z), cruise.g.visible] : null,
       ca: pod[0].g.visible ? pod.map(d => [Math.round(d.g.position.x - ship.pos.x), Math.round(d.g.position.y * 10) / 10, Math.round(d.g.position.z - ship.pos.z)]).slice(0, 2) : [] }),
     /** Một khung hình. @param {number} dt @param {number} t thời gian trò chơi (giây) */

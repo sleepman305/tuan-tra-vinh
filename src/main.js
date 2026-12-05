@@ -943,19 +943,19 @@ function puff(lx, ly, lz, heavy) {
   const i = sHead; sHead = (sHead + 1) % NS_;
   _v.set(lx, ly, lz); boat.localToWorld(_v);
   sPos.set([_v.x, _v.y, _v.z], i * 3); sVel.set([(Math.random() - 0.5) * 0.4, 1.2 + Math.random() * 1.2, (Math.random() - 0.5) * 0.4], i * 3);
-  sLife[i] = 0; sMax[i] = 2.5 + Math.random() * 2.5 + heavy * 1.5; sSz[i] = 0.5;
+  sLife[i] = 0; sMax[i] = 2 + Math.random() * 2 + heavy * 0.5; sSz[i] = 0.5;
 }
 /** Cập nhật khói: bốc lên chậm dần, gió đẩy ngang, nở to và mờ dần. @param {number} dt giây. */
 function updateSmoke(dt, thr) {
-  let n = (5 + thr * 26) * dt;
+  let n = (3 + thr * 7) * dt; // HT 05/12: hết ga khói quá nhiều → chỉ một làn mỏng
   while (n > 0) { if (n >= 1 || Math.random() < n) { puff(-5.9, 4.45, -1.25, thr); puff(-5.9, 4.45, 1.25, thr); } n -= 1; }
   for (let i = 0; i < NS_; i++) {
     if (sLife[i] >= sMax[i]) { sA[i] = 0; continue; }
     sLife[i] += dt; const j = i * 3, fr = sLife[i] / sMax[i];
     sVel[j + 1] *= Math.exp(-dt * 0.6); sVel[j] += 0.35 * dt; sVel[j + 2] += 0.2 * dt; // gió nhẹ
     sPos[j] += sVel[j] * dt; sPos[j + 1] += sVel[j + 1] * dt; sPos[j + 2] += sVel[j + 2] * dt;
-    sA[i] = Math.min(1, sLife[i] * 5) * Math.pow(Math.max(0, 1 - fr), 1.6) * (0.16 + 0.2 * thr); // max(0,…): hạt vừa quá tuổi cho 1−fr < 0 → Math.pow ra NaN → ô vuông đen (05/12/2026)
-    sSz[i] = 0.6 + fr * (3.2 + thr * 2.5);
+    sA[i] = Math.min(1, sLife[i] * 5) * Math.pow(Math.max(0, 1 - fr), 1.6) * (0.1 + 0.06 * thr); // max(0,…): hạt vừa quá tuổi cho 1−fr < 0 → Math.pow ra NaN → ô vuông đen (05/12/2026)
+    sSz[i] = 0.5 + fr * (2.4 + thr * 0.8);
   }
   sGeo.attributes.position.needsUpdate = sGeo.attributes.aAlpha.needsUpdate = sGeo.attributes.aSize.needsUpdate = true;
 }
@@ -2119,7 +2119,8 @@ $('bPost').onclick = () => { postOn = !postOn; $('bPost').classList.toggle('on',
 
 /**
  * Trợ lái (03/12/2026 — chủ game chê "lái hơi khó", ưu tiên iPhone):
- * - tapOn: LÁI CHẠM — chạm/kéo một ngón lên mặt biển thì tàu tự quay mũi về đó (ga giữ nguyên); mặc định bật trên màn cảm ứng.
+ * - tapOn: LÁI CHẠM — chạm (nhấp) một ngón lên mặt biển thì tàu tự quay mũi về đó (ga giữ nguyên); mặc định bật trên màn cảm ứng.
+ *   Chạm rồi KÉO thì xoay góc nhìn, không lái (HT yêu cầu 05/12/2026); giữ yên ngón 0,35 s cũng tính là lái.
  * - tapHead: hướng đích của lái chạm (radian) hoặc null; tapping: id ngón tay đang giữ.
  * - follow: mục tiêu TỰ BÁM {kind:'foe'|'tau'|'thung', ref, name} hoặc null; chạm bánh lái/cần ga/A-D là thôi.
  * - holdHead: hướng đang giữ khi nhả lái (không ai lái thì tàu tự giữ hướng).
@@ -2176,21 +2177,28 @@ function tapSteer(e) {
 }
 // vuốt màn hình để xoay góc nhìn, chụm để thu phóng; khi bật LÁI CHẠM thì một ngón = lái, hai ngón = thu phóng
 {
-  const pts = new Map(); let pinch = 0;
+  // lái chạm: ngón đặt xuống là "chờ" — nhấc ra không kéo, hoặc giữ yên 0,35 s → lái; kéo quá 12 px → xoay góc nhìn
+  const pts = new Map(); let pinch = 0, hold = null;
   const cv = renderer.domElement;
   cv.addEventListener('pointerdown', e => {
-    cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); startAudio();
-    if (pilot.tapOn && game.started && pts.size === 1) { pilot.tapping = e.pointerId; tapSteer(e); }
+    cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, drag: false }); startAudio();
+    clearTimeout(hold);
+    if (pilot.tapOn && game.started && pts.size === 1) { const ev = { clientX: e.clientX, clientY: e.clientY }; hold = setTimeout(() => { const p = pts.get(e.pointerId); if (p && !p.drag && pts.size === 1) { pilot.tapping = e.pointerId; tapSteer(ev); } }, 350); }
     else if (pts.size > 1) pilot.tapping = null;
   });
   cv.addEventListener('pointermove', e => {
     const p = pts.get(e.pointerId); if (!p) return;
+    if (!p.drag && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 12) { p.drag = true; if (pilot.tapping !== e.pointerId) clearTimeout(hold); }
     if (pilot.tapping === e.pointerId && pts.size === 1) tapSteer(e);
-    else if (pts.size === 1 && !pilot.tapOn) { cam.yaw -= (e.clientX - p.x) * 0.006; cam.pitch = Math.max(0.02, Math.min(1.2, cam.pitch + (e.clientY - p.y) * 0.004)); cam.lastDrag = performance.now() / 1000; }
+    else if (pts.size === 1 && (!pilot.tapOn || p.drag)) { cam.yaw -= (e.clientX - p.x) * 0.006; cam.pitch = Math.max(0.02, Math.min(1.2, cam.pitch + (e.clientY - p.y) * 0.004)); cam.lastDrag = performance.now() / 1000; }
     p.x = e.clientX; p.y = e.clientY;
     if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) cam.dist = Math.max(12, Math.min(140, cam.dist * pinch / d)); pinch = d; }
   });
-  const up = e => { pts.delete(e.pointerId); pinch = 0; if (pilot.tapping === e.pointerId) pilot.tapping = null; };
+  const up = e => {
+    const p = pts.get(e.pointerId); clearTimeout(hold);
+    if (p && !p.drag && pilot.tapOn && game.started && pts.size === 1 && pilot.tapping !== e.pointerId && e.type === 'pointerup') tapSteer(e); // nhấp nhanh → lái
+    pts.delete(e.pointerId); pinch = 0; if (pilot.tapping === e.pointerId) pilot.tapping = null;
+  };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { cam.dist = Math.max(12, Math.min(140, cam.dist * (1 + e.deltaY * 0.001))); }, { passive: true });
 }
@@ -2326,7 +2334,7 @@ function beep(f, dur) {
 {
   const fb = $('bFollow'), tb = $('bTap');
   tb.classList.toggle('on', pilot.tapOn);
-  tb.onclick = () => { pilot.tapOn = !pilot.tapOn; tb.classList.toggle('on', pilot.tapOn); toast(pilot.tapOn ? 'Lái chạm: chạm lên mặt biển để quay mũi tàu về đó.' : 'Đã tắt lái chạm: vuốt để xoay góc nhìn.', 'info'); };
+  tb.onclick = () => { pilot.tapOn = !pilot.tapOn; tb.classList.toggle('on', pilot.tapOn); toast(pilot.tapOn ? 'Lái chạm: chạm lên mặt biển để quay mũi tàu về đó, kéo ngón để xoay góc nhìn.' : 'Đã tắt lái chạm: vuốt để xoay góc nhìn.', 'info'); };
   fb.onclick = () => {
     if (pilot.follow) { pilot.follow = null; pilot.holdHead = null; return; }
     const p = pickFollow(); if (!p) return;
@@ -2459,7 +2467,8 @@ function frame(fixed) {
   }
   // tia nước mũi tàu: khi chạy nhanh hoặc mũi đập sóng, nước toé cao thành hai cánh
   if (f > 0.7) for (const s of [1, -1]) em(90 * (f - 0.6) * (1 + slam * 2), () => { const x = 8.4 + Math.random() * 1.8, w = halfW(x); emit(x, 0.4, s * w * 1.05, 2 + Math.random() * 2, 3 + Math.random() * 4 * f, s * (3 + Math.random() * 4) * f, 0.7 + Math.random() * 0.5, 0.18 + Math.random() * 0.25, 0.6); });
-  em(150 * f, () => { const z = (Math.random() * 2 - 1) * 2.6; emit(L0 - 0.2, 0.15, z, -1 - Math.random() * 2, 0.6 + Math.random() * 1.6 * f, z * 0.5 + (Math.random() - 0.5), 3.5 + Math.random() * 3, 0.6 + Math.random() * 0.8, 0); });
+  // bọt chân vịt sau lái — HT 05/12: hết ga trắng xoá như khói → bớt hạt, tan nhanh, nhỏ hơn
+  em(55 * f, () => { const z = (Math.random() * 2 - 1) * 2.4; emit(L0 - 0.2, 0.12, z, -1 - Math.random() * 2, 0.3 + Math.random() * 0.8 * f, z * 0.4 + (Math.random() - 0.5), 1.8 + Math.random() * 1.6, 0.45 + Math.random() * 0.5, 0); });
   for (let i = 0; i < NP; i++) {
     if (pLife[i] >= pMax[i]) { pAlpha[i] = 0; continue; }
     pLife[i] += dt;
@@ -2519,6 +2528,7 @@ function frame(fixed) {
     if (NHIN === 'truso2') { camera.position.set(70, 9, 70); camera.lookAt(-15, 10, -60); }
     if (NHIN === 'tau') { camera.position.set(ship.pos.x + 13, 4.2, ship.pos.z + 17); camera.lookAt(ship.pos.x - 1, 3, ship.pos.z); }
     if (NHIN === 'tau2') { camera.position.set(ship.pos.x - 16, 7, ship.pos.z + 12); camera.lookAt(ship.pos.x, 3, ship.pos.z); }
+    if (NHIN === 'buom' && BN.jk.on) { const J = BN.jk, a = J.h + Math.PI / 2 + (window.__goc || 0); camera.position.set(J.x + Math.cos(a) * 34, 6, J.z - Math.sin(a) * 34); camera.lookAt(J.x, 6, J.z); } // ?nhin=buom: ngắm thuyền buồm
   }
   const nhom = LT.camHook(dt); // ống nhòm: đè vị trí + góc nhìn máy quay
 
@@ -2616,7 +2626,7 @@ function fitModel(root, { len, h, rotY = 0, yMin = 0 }) {
   }
 })();
 
-window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot, inspect, bienBanData, moBienBan, LT,
+window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot, inspect, bienBanData, moBienBan, LT, BN,
   // chỉ để kiểm thử: vật thể dưới điểm ảnh (px, py)
   pickAt: (px, py) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px / innerWidth * 2 - 1, -py / innerHeight * 2 + 1), camera);
     const vis = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };

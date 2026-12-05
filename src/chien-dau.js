@@ -71,11 +71,13 @@ export function initHaiChien(ctx) {
 
   // ---------- Chỉ số tàu Hải quan (kịch bản mục 3) ----------
   const me = {
-    hp: 100, hpMax: 100, armor: 0, fire: 1, spd: 1, lai: 1, radar: false,
+    hp: 100, hpMax: 100, armor: 0, fire: 1, spd: 1, lai: 1, tam: 1, radar: false,
     wp: { smg: 0, mg: 0, water: 0, missile: false }, ammo: 0, missiles: 0, items: { ext: 0, rep: 0, smoke: 0 },
     burning: 0, fireproof: 0, smokeT: 0, inv: 0, dead: false, deadT: 0, firing: false, btnFire: false,
     ups: [], kills: 0, picked: 0, dealt: 0, taken: 0, flash: 0, hpShow: 100, deaths: 0,
   };
+  /** Tầm bắn thực của vũ khí w = tầm gốc × hệ số kính ngắm me.tam (vật phẩm 'kinh-ngam', HT yêu cầu 05/12/2026). */
+  const rng = w => WP[w].range * me.tam;
   const AUTO = ctx.QS.get('tudong') === '1';
   let chap = 0, waveN = 0, waveT = 0, endlessOn = false, boss = null, misCd = 0, gaSeen = false;
   // Chế độ VÔ TẬN chọn từ màn bắt đầu (lệnh HT 05/12/2026): vào thẳng các đợt hải tặc mạnh dần, cứ 5 đợt có một tàu mẹ,
@@ -255,10 +257,11 @@ export function initHaiChien(ctx) {
     else if (id === 'dong-co') { const o = me.spd; me.spd = Math.min(1.6, o + 0.06 * k); const d = me.spd - o; up('Tốc độ', () => (me.spd -= d)); s = `Tốc độ +${pct(d)} → ×${nf1(me.spd)}`; }
     else if (id === 'banh-lai') { const d = 0.12 * k; me.lai += d; up('Lái', () => (me.lai -= d)); s = `Lái +${pct(d)} → ×${nf1(me.lai)}`; }
     else if (id === 'than-tau') { const d = Math.round(20 * k); me.hpMax += d; me.hp = Math.min(me.hpMax, me.hp + d); up('Thân tàu', () => { me.hpMax -= d; me.hp = Math.min(me.hp, me.hpMax); }); s = `Thân tàu tối đa +${d} (hồi ${d})`; fx.number(numAt(), '+' + d, 'heal'); }
+    else if (id === 'kinh-ngam') { const o = me.tam; me.tam = Math.min(1.6, o + 0.12 * k); const d = me.tam - o; up('Kính ngắm', () => (me.tam -= d)); s = `Tầm bắn +${pct(d)} → súng máy ${Math.round(rng('mg'))} m, tên lửa ${Math.round(rng('missile'))} m`; }
     else if (id === 'radar') { me.radar = true; up('Radar cải tiến', () => (me.radar = false)); s = 'Radar hiện mọi thùng hàng và hải tặc ở xa'; }
-    else if (id === 'sung-tieu-lien') { me.wp.smg = Math.min(3, me.wp.smg + 1); up('Tiểu liên', () => (me.wp.smg = Math.max(0, me.wp.smg - 1))); s = `Ba chiến sĩ ở mũi tàu · cấp ${LA_MA[me.wp.smg]} · tầm 150 m`; }
+    else if (id === 'sung-tieu-lien') { me.wp.smg = Math.min(3, me.wp.smg + 1); up('Tiểu liên', () => (me.wp.smg = Math.max(0, me.wp.smg - 1))); s = `Ba chiến sĩ ở mũi tàu · cấp ${LA_MA[me.wp.smg]} · tầm ${Math.round(rng('smg'))} m`; }
     else if (id === 'sung-may') { me.wp.mg = Math.min(3, me.wp.mg + 1); me.ammo += 200; up('Súng máy', () => (me.wp.mg = Math.max(0, me.wp.mg - 1))); s = `Súng máy cấp ${LA_MA[me.wp.mg]} · +200 viên (${me.ammo})`; }
-    else if (id === 'phao-nuoc') { me.wp.water = Math.min(3, me.wp.water + 1); up('Pháo nước', () => (me.wp.water = Math.max(0, me.wp.water - 1))); s = `Pháo nước cấp ${LA_MA[me.wp.water]} · tầm ${WP.water.range} m`; }
+    else if (id === 'phao-nuoc') { me.wp.water = Math.min(3, me.wp.water + 1); up('Pháo nước', () => (me.wp.water = Math.max(0, me.wp.water - 1))); s = `Pháo nước cấp ${LA_MA[me.wp.water]} · tầm ${Math.round(rng('water'))} m`; }
     else if (id === 'ten-lua') { const n = Math.round(3 * k); me.wp.missile = true; me.missiles += n; up('Bệ phóng tên lửa', () => (me.wp.missile = false)); s = `+${n} quả tên lửa (${me.missiles}) · phím R`; }
     else if (id === 'hop-dan') { const n = Math.round(150 * k); me.ammo += n; s = `+${n} viên 12,7 mm (${me.ammo})`; }
     else if (id === 'binh-chua-chay') { me.items.ext++; s = `Bình chữa cháy: ${me.items.ext} · phím Z`; }
@@ -272,6 +275,7 @@ export function initHaiChien(ctx) {
     if (id === 'giap') return me.armor < 0.6;
     if (id === 'dong-co') return me.spd < 1.6;
     if (id === 'radar') return !me.radar;
+    if (id === 'kinh-ngam') return me.tam < 1.6;
     if (id === 'sung-tieu-lien') return me.wp.smg < 3;
     if (id === 'sung-may') return me.wp.mg < 3;
     if (id === 'phao-nuoc') return me.wp.water < 3;
@@ -298,6 +302,7 @@ export function initHaiChien(ctx) {
       <span title="Hoả lực"><i class="ico" data-i="hoa-luc"></i><b id="cdF">×1</b></span>
       <span title="Tốc độ"><i class="ico" data-i="dong-co"></i><b id="cdS">×1</b></span>
       <span title="Lái"><i class="ico" data-i="banh-lai"></i><b id="cdL">×1</b></span>
+      <span title="Tầm bắn"><i class="ico" data-i="kinh-ngam"></i><b id="cdT">×1</b></span>
     </div>
     <div id="cdWps"></div>
     </div>
@@ -369,7 +374,7 @@ export function initHaiChien(ctx) {
     if (key === hudKey && !hudDirty) return; hudKey = key; hudDirty = false; showGear();
     $('cdHpT').textContent = `${Math.max(0, Math.ceil(me.hp))}/${me.hpMax}`;
     $('cdBurn').style.display = me.burning > 0 ? 'block' : 'none';
-    $('cdA').textContent = pct(me.armor); $('cdF').textContent = '×' + nf1(me.fire); $('cdS').textContent = '×' + nf1(me.spd); $('cdL').textContent = '×' + nf1(me.lai);
+    $('cdA').textContent = pct(me.armor); $('cdF').textContent = '×' + nf1(me.fire); $('cdS').textContent = '×' + nf1(me.spd); $('cdL').textContent = '×' + nf1(me.lai); $('cdT').textContent = '×' + nf1(me.tam);
     const rows = [];
     if (me.wp.smg) rows.push(['sung-tieu-lien', 'Tiểu liên', me.wp.smg, '∞']);
     if (me.wp.mg) rows.push(['sung-may', 'Súng máy 12,7', me.wp.mg, `${me.ammo} viên`]);
@@ -401,7 +406,7 @@ export function initHaiChien(ctx) {
     return best;
   }
   const velOf = (o, out) => out.set(Math.cos(o.head) * o.v, 0, -Math.sin(o.head) * o.v);
-  const maxRange = () => Math.max(me.wp.smg ? WP.smg.range : 0, me.wp.mg ? WP.mg.range : 0, me.wp.water ? WP.water.range : 0, me.wp.missile && me.missiles ? WP.missile.range : 0);
+  const maxRange = () => Math.max(me.wp.smg ? rng('smg') : 0, me.wp.mg ? rng('mg') : 0, me.wp.water ? rng('water') : 0, me.wp.missile && me.missiles ? rng('missile') : 0);
 
   // ---------- Đạn ----------
   const bullets = [];
@@ -449,8 +454,9 @@ export function initHaiChien(ctx) {
         b.p.addScaledVector(b.d, b.left);
         if (b.hit) {
           if (b.mine) { if (!b.tgt.dead) { hurtTarget(b.tgt, b.dmg, b.p, b.crit); fx.sparks(b.p, 5); } else fx.splash(b.p, 0.5); }
-          else if (b.esc) esc.hurt(b.esc, b.dmg, b.p);
-          else hurtMe(b.dmg, b.p, b.fireCh);
+          else if (b.esc) { if (Math.hypot(b.esc.pos.x - b.p.x, b.esc.pos.z - b.p.z) < 5) esc.hurt(b.esc, b.dmg, b.p); else fx.splash(b.p, 0.55); }
+          else if (onHull(b.p, 1.2)) hurtMe(b.dmg, b.p, b.fireCh);
+          else fx.splash(b.p, 0.55); // tàu đã chạy khỏi điểm đón đầu → đạn rơi xuống biển, không trừ máu
         } else fx.splash(b.p, 0.55);
         bullets.splice(i, 1); continue;
       }
@@ -461,6 +467,17 @@ export function initHaiChien(ctx) {
   }
 
   // ---------- Sát thương ----------
+  /**
+   * Điểm p (toạ độ thế giới) có nằm trên thân tàu HQ ĐÚNG LÚC NÀY không — đổi sang toạ độ riêng của tàu
+   * (dài −11…11 m, rộng ~±2,8 m). HT báo 05/12: tàu né rồi mà đạn/rốc-két rơi xuống biển vẫn trừ máu → mọi
+   * phát của địch phải xét va chạm thật ở điểm rơi, không quyết định trúng/trượt từ lúc bắn.
+   * @param {THREE.Vector3} p @param {number} pad lề cộng thêm hai mạn (m) @returns {boolean}
+   */
+  const _hl = new THREE.Vector3();
+  function onHull(p, pad) {
+    boat.worldToLocal(_hl.copy(p));
+    return Math.abs(_hl.x) < 11.5 + pad * 0.5 && Math.abs(_hl.z) < 2.8 + pad && _hl.y > -2.5 && _hl.y < 7.5;
+  }
   /** Gây sát thương lên hải tặc hoặc tàu lậu đang bỏ chạy. */
   function hurtTarget(t, dmg, p, crit) {
     me.dealt += dmg;
@@ -620,7 +637,7 @@ export function initHaiChien(ctx) {
    * @returns {object|null} hải tặc/tàu lạ được chọn, null nếu không có gì trong tầm.
    */
   function missileTarget() {
-    const R = WP.missile.range;
+    const R = rng('missile');
     if (boss && !boss.dead && boss.d < R) return boss;
     const pending = f => missiles.reduce((s, o) => s + (o.tgt === f ? WP.missile.dmg * me.fire : 0), 0);
     let best = null, bd = R, any = null, ad = R;
@@ -683,10 +700,9 @@ export function initHaiChien(ctx) {
       fx.rocketTrail(_a, _b, dt, 0.8);
       if (o.u >= 1) {
         // trúng nếu điểm rơi nằm trên thân tàu HQ (đoạn mũi–lái) — tàu đổi hướng kịp thì né được
-        const fx_ = ctx.fwd, px = _a.x - ship.pos.x, pz = _a.z - ship.pos.z, along = clamp(px * fx_.x + pz * fx_.z, -10, 10);
-        const off = Math.hypot(px - fx_.x * along, pz - fx_.z * along);
-        boom(_a, off < 4.5 ? 1.1 : 0.8, false);
-        if (off < 4.5) hurtMe(16, _c.set(_a.x, boat.position.y + 3, _a.z), 0.35);
+        const trung = onHull(_c.set(_a.x, boat.position.y + 1.5, _a.z), 0.6);
+        boom(_a, trung ? 1.1 : 0.8, false);
+        if (trung) hurtMe(16, _c.set(_a.x, boat.position.y + 3, _a.z), 0.35);
         scene.remove(o.m); rockets.splice(i, 1);
       }
     }
@@ -862,7 +878,7 @@ export function initHaiChien(ctx) {
   function updateMyGuns(dt) {
     const firing = me.firing && !me.dead && game.started;
     // tiểu liên: ba chiến sĩ thay nhau bắn
-    const tS = me.wp.smg ? pick(WP.smg.range) : null;
+    const tS = me.wp.smg ? pick(rng('smg')) : null;
     ctx.sailors.forEach(s => { s.userData.aim = tS ? 1 : 0; const want = tS ? localYaw(_a.set(tS.pos.x, tS.g.position.y + 1, tS.pos.z), s.position.x, s.position.z) : s.userData.ry0; s.rotation.y += wrapA(want - s.rotation.y) * (1 - Math.exp(-dt * 8)); });
     if (firing && tS) {
       smgT -= dt;
@@ -875,7 +891,7 @@ export function initHaiChien(ctx) {
       }
     } else smgT = Math.max(smgT, 0);
     // súng máy
-    const tM = me.wp.mg ? pick(WP.mg.range) : null;
+    const tM = me.wp.mg ? pick(rng('mg')) : null;
     if (me.wp.mg) {
       const want = tM ? localYaw(_a.set(tM.pos.x, tM.g.position.y + 1, tM.pos.z), mgBase.position.x, 0) : 0;
       mgYaw.rotation.y += wrapA(want - mgYaw.rotation.y) * (1 - Math.exp(-dt * 6));
@@ -892,7 +908,7 @@ export function initHaiChien(ctx) {
     }
     // pháo nước: tia nước bay theo đường đạn đạo, làm chậm, dập lửa, hạ máy tàu lậu
     if (me.wp.water) {
-      const range = WP.water.range, tW = pick(range);
+      const range = rng('water'), tW = pick(range);
       const self = !tW && me.burning > 0;
       const want = tW ? localYaw(_a.set(tW.pos.x, 0, tW.pos.z), wBase.position.x, 0) : self ? Math.PI : 0;
       wYaw.rotation.y += wrapA(want - wYaw.rotation.y) * (1 - Math.exp(-dt * 5));

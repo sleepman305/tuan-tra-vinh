@@ -32,7 +32,18 @@ Từ 05/12 làm thẳng trong kho này (không qua OhMyGame nữa). Sổ cũ c�
     xếp hạng chung nhiều máy cần máy chủ — CHỜ HT quyết). Sửa luôn nút chọn chế độ bị phình (CSS #modeSel từ đợt 1).
     Thử nhanh: `__g.LT._test.spawnLane()`, `__g.LT.toggleNhom()`, `__g.inspect(v)`, `__g.moBienBan(__g.bienBanData())`.
   - Bẫy: thu1.py in chữ Việt ra tệp → lỗi cp1252, chạy kèm `PYTHONIOENCODING=utf-8`; vite preview cần ~7 s mới nghe cổng.
-- Còn có thể làm: thay icon canvas bằng ảnh AI.
+- 05/12 chiều HT góp 5 ý (nguyên văn: "Lúc tàu hải quan thấy tên lửa đến và di chuyển đi rồi, tên lửa rơi xuống biển không đánh
+  trúng tàu mà vẫn bị mất máu… thuyền buồm đỏ xấu quá, lên mạng tìm nguyên mẫu rồi dùng flow vẽ lại cho đẹp, cả các tàu bè và vật
+  phẩm khác nữa… chế độ lái chạm khi chạm và di chuyển sẽ quay được góc nhìn. Thêm item tăng tầm bắn xa hơn. Giảm bớt khói…"):
+  - Đạn/rốc-két địch: xét va chạm THẬT ở điểm rơi bằng `onHull(p, pad)` (chien-dau.js, đổi sang toạ độ riêng tàu) — trước đó
+    đạn quyết định trúng từ lúc bắn nên tàu né rồi vẫn mất máu.
+  - Lái chạm: nhấp = lái, kéo > 12 px = xoay góc nhìn, giữ yên 0,35 s = lái liên tục (main.js khối pointer).
+  - Vật phẩm `kinh-ngam` (Kính ngắm quang học): `me.tam` ≤ 1,6, mọi tầm bắn qua `rng(w)`.
+  - Khói máy giảm (updateSmoke) + bọt chân vịt sau lái giảm (em 55·f, trước 150·f — chính đám này trông như khói).
+  - Thuyền buồm (bat-ngo.js makeJunk) dựng lại theo nguyên mẫu thuyền ba lá + buồm cánh dơi; ảnh mẫu + chất liệu Flow vẽ
+    (`public/tex/vai-buom|go-than|thep-gi.webp`, nạp qua `src/anh-ai.js`; vỏ tàu lậu/hải tặc phủ overlay). Biểu tượng vật phẩm
+    vẽ lại bằng Flow (`public/vat-pham/*.webp`, cắt vuông bằng scratchpad cat_icon.py). Thử: `?batngo=buom&nhin=buom`, `window.__goc`.
+  - Vẽ Flow: `video-explainer/ve_flow.ve(lời, '16:9', tệp)` qua Chrome 9333; ~1,5 phút/ảnh.
 
 ## Bẫy đã gặp (05/12)
 - Ô VUÔNG ĐEN nhấp nháy = NaN cả một hạt Points: (1) `smoothstep(.5,.1,x)` ngưỡng ngược → không xác định theo chuẩn GLSL;

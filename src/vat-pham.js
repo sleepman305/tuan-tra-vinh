@@ -29,6 +29,7 @@ export const ITEMS = {
   'dong-co': { ten: 'Động cơ tăng áp', loai: 'nang-cap', w: 8, desc: k => `Tốc độ +${nf(6 * k)} %`, viet: 'ĐC' },
   'banh-lai': { ten: 'Bánh lái thuỷ lực', loai: 'nang-cap', w: 7, desc: k => `Lái +${nf(12 * k)} %`, viet: 'LÁI' },
   'than-tau': { ten: 'Gia cố thân tàu', loai: 'nang-cap', w: 8, desc: k => `Thân tàu tối đa +${Math.round(20 * k)}`, viet: 'TT' },
+  'kinh-ngam': { ten: 'Kính ngắm quang học', loai: 'nang-cap', w: 6, desc: k => `Tầm bắn mọi vũ khí +${nf(12 * k)} %`, viet: 'TẦM' },
   'radar': { ten: 'Radar cải tiến', loai: 'nang-cap', w: 3, desc: () => 'Radar hiện mọi thùng hàng và hải tặc ở xa', viet: 'RD' },
   'sung-tieu-lien': { ten: 'Súng tiểu liên chiến sĩ', loai: 'vu-khi', w: 6, desc: () => 'Ba chiến sĩ ở mũi tàu bắn · tầm 150 m', viet: 'TL' },
   'sung-may': { ten: 'Súng máy 12,7 mm', loai: 'vu-khi', w: 6, desc: () => 'Tháp súng mũi tàu · tầm 270 m · kèm 200 viên', viet: '12,7' },

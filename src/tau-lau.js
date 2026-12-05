@@ -14,6 +14,7 @@
  * Hàng trên boong khớp với tang vật rơi ra khi khống chế (khoang.js). Tàu gỗ trả về `logs` để chien-dau.js cho vứt từng cây xuống biển.
  */
 import * as THREE from 'three';
+import { imgAI } from './anh-ai.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /** Các loại hàng lậu chở trên tàu buôn lậu: tên tàu hiện trên nhãn, mã hàng rơi ra (khoang.js LOOT). */
@@ -96,6 +97,12 @@ function hullSkin(k) {
   }
   for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '255,255,255' : '0,0,0'},${(0.015 + R() * 0.03).toFixed(3)})`; g.fillRect(R() * W, R() * H, 3 + R() * 25, 2 + R() * 8); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  // phủ ảnh chất liệu Flow vẽ (ván gỗ / tôn gỉ — HT yêu cầu 05/12/2026) lên lớp sơn: chế độ overlay giữ màu sơn, thêm vân gỗ, gỉ, vết mối hàn
+  imgAI(k === 'go' ? 'go-than' : 'thep-gi').then(im => {
+    g.save(); g.globalCompositeOperation = 'overlay'; g.globalAlpha = k === 'go' ? 0.95 : k === 'compo' ? 0.3 : 0.7;
+    for (let x = 0; x < W; x += W / 3) g.drawImage(im, x, 0, W / 3 + 1, H);
+    g.restore(); t.needsUpdate = true;
+  }).catch(() => {});
   return (SKIN[k] = t);
 }
 
