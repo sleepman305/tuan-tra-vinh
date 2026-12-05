@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { BASE } from './tru-so.js';
 import { datNhan } from './nhan.js';
+import { pushHull, repelLand } from './dia-hinh.js';
 
 const R = (a, b) => a + Math.random() * (b - a);
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -150,6 +151,7 @@ export function createEscorts(ctx) {
         if (m > 0) { ux += ex / en * m / 20; uz += ez / en * m / 20; }
         if (en < tw.R + 4) { e.pos.x += ex / en * (tw.R + 4 - en); e.pos.z += ez / en * (tw.R + 4 - en); }
       }
+      { const rl = repelLand(e.pos.x, e.pos.z, 50, 20); ux += rl[0]; uz += rl[1]; }
       for (const o of [{ pos: sp.pos, r: 14 }, ...list.filter(o => o !== e).map(o => ({ pos: o.pos, r: 8 }))]) {
         const ex = e.pos.x - o.pos.x, ez = e.pos.z - o.pos.z, en = Math.hypot(ex, ez) || 1;
         if (en < o.r * 1.6) { ux += ex / en * 1.5; uz += ez / en * 1.5; } if (en < o.r) { e.pos.x += ex / en * (o.r - en); e.pos.z += ez / en * (o.r - en); }
@@ -160,6 +162,7 @@ export function createEscorts(ctx) {
       e.v += (vT * (Math.abs(dh) > 1.4 ? 0.6 : 1) - e.v) * (1 - Math.exp(-dt * 1.2));
       const hx = Math.cos(e.head), hz = -Math.sin(e.head);
       e.pos.x += hx * e.v * dt; e.pos.z += hz * e.v * dt;
+      pushHull(e.pos, e.head, 9, 2.5);
       // xa tàu mẹ quá (bị bỏ lại) thì dịch chuyển về đội hình cho khỏi lạc
       if (dShip > 900 && !e.down) { e.pos.set(sp.pos.x - hx0 * 22, 0, sp.pos.z - hz0 * 22); e.head = sp.head; }
       // 3) nổi theo sóng

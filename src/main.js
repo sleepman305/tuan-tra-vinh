@@ -27,6 +27,7 @@ import { makeGaChoi } from './hon-ga-choi.js';
 import { datNhan, chotNhan } from './nhan.js';
 import { makeTruSo, BASE } from './tru-so.js';
 import { createKhamTau } from './kham-tau.js';
+import { initDiaHinh, solid, pushHull, repelLand, lineFree, findPath, landHit } from './dia-hinh.js';
 import { moBienBan } from './bien-ban.js';
 import { createLuong } from './luong-tau.js';
 import { ganBxh, tenNguoiChoi } from './xep-hang.js';
@@ -1163,6 +1164,7 @@ const GA_CHOI = (() => {
 })();
 // ---------- Bến cảng + trụ sở Chi cục (tru-so.js): tàu xuất phát ở cầu cảng, về đây thì sửa đầy thân tàu ----------
 const truSo = makeTruSo({ scene, towers, renderer, isMobile, TREE_GEO, TREE_MAT, vr });
+initDiaHinh(towers); // va chạm + tìm đường dùng chung (núi đá + khối đất trụ sở)
 
 // ---------- Phao luồng (IALA vùng A: đỏ trụ bên trái, xanh nón bên phải khi đi vào luồng) ----------
 const buoys = [];
@@ -1412,7 +1414,7 @@ for (let i = 0; i < NV; i++) {
   do {
     const a = (i / NV) * Math.PI * 2 + rnd() * 0.6, r = 380 + rnd() * 1100;
     x = Math.cos(a) * r; z = Math.sin(a) * r;
-    ok = towers.every(tw => Math.hypot(x - tw.grp.position.x - tw.ox, z - tw.grp.position.z - tw.oz) > tw.R + 70);
+    ok = !solid(x, z, 70); // không sinh tàu trên núi, trên bờ, trong sân cảng
   } while (!ok && ++tries < 60);
   const so = `QN-${90000 + Math.floor(rnd() * 9999)}-TS`, an = lau && rnd() < 0.5;
   const { g, L } = makeVessel(lau, VKIND[i], an ? '' : so); scene.add(g);
@@ -1562,10 +1564,13 @@ function updateVessels(dt) {
       if (m > 0) { ux += (ex / e) * m / 35; uz += (ez / e) * m / 35; }
       if (e < tw.R + 8) { s.pos.x += (ex / e) * (tw.R + 8 - e); s.pos.z += (ez / e) * (tw.R + 8 - e); }
     }
+    { const rl = repelLand(s.pos.x, s.pos.z, 120, 35); ux += rl[0]; uz += rl[1]; }
+    if (s.hornT > 0) { s.hornT -= dt; vT = 0; } // nghe còi hiệu lệnh: dừng máy chờ kiểm tra
     if (vT > 0) { want = Math.atan2(-uz, ux); const dh = wrapA(want - s.head); s.head += Math.max(-rate * dt, Math.min(rate * dt, dh)); }
     s.v += (vT - s.v) * (1 - Math.exp(-dt * (vT > s.v ? 0.6 : s.state === 'dung' ? 0.9 : 0.35)));
     const fx = Math.cos(s.head), fz = -Math.sin(s.head);
     s.pos.x += fx * s.v * dt; s.pos.z += fz * s.v * dt;
+    pushHull(s.pos, s.head, s.L, 3.5); // mũi, lái không cắm vào núi / bờ kè
     // va chạm với tàu Hải quan
     if (d < 13 && d > 0.01) {
       const nx = dx / d, nz = dz / d, o = 13 - d;
@@ -1641,7 +1646,11 @@ function onKham(s, r) {
     toast(`Tàu ${s.name}: giấy tờ đầy đủ, hàng đúng khai báo. Cho tàu đi tiếp.`, 'info');
   }
 }
-const khamTau = createKhamTau({ toast, onResult: onKham });
+/** Trả lời câu hỏi nghiệp vụ ở màn khám tàu (cau-hoi.js): đúng +3 uy tín, +40 điểm; sai −2 uy tín. */
+function onQuiz(dung) {
+  if (dung) { game.score += 40; uyTin(3); beep(880, 0.12); } else { uyTin(-2); beep(220, 0.2); }
+}
+const khamTau = createKhamTau({ toast, onResult: onKham, onQuiz });
 /** Thắng chuyến tuần tra (bản 3: khi tàu mẹ Hắc Long chìm). @param {string} [msg] dòng thông báo. */
 function win(msg) {
   game.over = true; game.tEnd = performance.now() / 1000; game.mood = 'sang'; game.act = false;
@@ -1662,6 +1671,7 @@ function showEnd() {
       <div class="stat"><i>Điểm nghiệp vụ</i><b>${game.score}</b></div>
       <div class="stat"><i>Thưởng thời gian</i><b>+${bonus}</b></div>
       ${CD.endStats()}
+      ${(k => k.n ? `<div class="stat"><i>Câu hỏi nghiệp vụ đúng</i><b>${k.d}/${k.n}</b></div>` : '')(khamTau.kienThuc())}
       <div class="stat"><i>Điểm uy tín</i><b>${game.uytin}/100</b></div>
       <div class="stat total"><i>Tổng điểm</i><b>${total} điểm</b></div>
     </div><button id="bbOpen" class="ghost">Xem biên bản thu giữ</button>`;
@@ -1806,8 +1816,9 @@ function drawMap() {
   }
   CD.map(c, P); LT.map(c, P);
   { const [bx, by] = P(0, 0); c.fillStyle = '#ffd54a'; c.font = '800 13px -apple-system,Segoe UI,Roboto,Arial'; c.fillText('⌂ Trụ sở · sửa tàu', bx, by - 14); c.beginPath(); c.arc(bx, by, 5, 0, 7); c.fill(); }
-  if (pilot.follow && pilot.follow.kind === 'diem') { const [tx, ty] = P(pilot.follow.ref.x, pilot.follow.ref.z), [sx2, sy2] = P(ship.pos.x, ship.pos.z);
-    c.strokeStyle = 'rgba(255,213,74,.8)'; c.setLineDash([6, 6]); c.beginPath(); c.moveTo(sx2, sy2); c.lineTo(tx, ty); c.stroke(); c.setLineDash([]);
+  if (pilot.follow && pilot.follow.kind === 'diem') { const r = pilot.follow.ref, [tx, ty] = P(r.x, r.z), [sx2, sy2] = P(ship.pos.x, ship.pos.z);
+    c.strokeStyle = 'rgba(255,213,74,.8)'; c.setLineDash([6, 6]); c.beginPath(); c.moveTo(sx2, sy2);
+    for (const q of r.path ? r.path.slice(r.i) : [r]) { const [qx, qy] = P(q.x, q.z); c.lineTo(qx, qy); } c.stroke(); c.setLineDash([]);
     c.beginPath(); c.arc(tx, ty, 9, 0, 7); c.stroke(); }
   const [sx, sy] = P(ship.pos.x, ship.pos.z), fx = Math.cos(ship.head), fz = -Math.sin(ship.head);
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(sx + fx * 11, sy + fz * 11); c.lineTo(sx - fx * 7 - fz * 6, sy - fz * 7 + fx * 6); c.lineTo(sx - fx * 7 + fz * 6, sy - fz * 7 - fx * 6); c.fill();
@@ -1890,10 +1901,10 @@ mapEl.addEventListener('pointerdown', e => {
   if (!game.started) { toggleMap(); return; }
   const k = Math.min(innerWidth, innerHeight) / 2 / 2000;
   const x = ship.pos.x + (e.clientX - innerWidth / 2) / k, z = ship.pos.z + (e.clientY - innerHeight / 2) / k;
-  if (towers.some(tw => Math.hypot(x - tw.grp.position.x - tw.ox, z - tw.grp.position.z - tw.oz) < tw.R + 8)) { toast('Điểm đó là đất liền hoặc núi đá — chọn điểm trên mặt biển.', 'bad'); return; }
-  pilot.follow = { kind: 'diem', ref: { x, z }, name: 'Điểm đã chọn trên hải đồ' }; pilot.tapHead = null; pilot.holdHead = null;
+  if (solid(x, z, 8)) { toast('Điểm đó là đất liền hoặc núi đá — chọn điểm trên mặt biển.', 'bad'); return; }
+  const n = routeTo(x, z, 'Điểm đã chọn trên hải đồ'); if (!n) return;
   startAudio(); beep(660, 0.08); toggleMap();
-  toast(`Tự chạy tới điểm đã chọn · ${Math.round(Math.hypot(x - ship.pos.x, z - ship.pos.z))} m. Chạm bánh lái hoặc ga để thôi.`, 'info');
+  toast(`Tự chạy tới điểm đã chọn · ${Math.round(pathLen(pilot.follow.ref))} m${n > 1 ? `, vòng tránh núi/bờ qua ${n - 1} điểm` : ''}. Chạm bánh lái hoặc ga để thôi.`, 'info');
 });
 /**
  * iPhone (Safari): giữ ngón lâu trên nút BẮN / tên lửa / nút vàng / núm lái làm hiện kính lúp phóng to và khung chọn chữ.
@@ -2083,14 +2094,49 @@ function startAudio() {
   audio = { ctx, master, o1, o2, lp, ng, buf };
   initMusic(ctx);
 }
-function horn() {
-  BN.onHorn(); // bất ngờ: còi chào tàu du lịch
+let hornCd = 0;
+/** Tiếng còi hơi tàu (hai âm răng cưa qua lọc thấp, 1,4 giây). */
+function hornSound() {
   if (!audio || !soundOn) return;
-  const { ctx, master } = audio, g = ctx.createGain(), now = ctx.currentTime;
+  const { ctx } = audio, g = ctx.createGain(), now = ctx.currentTime;
   g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.5, now + 0.08); g.gain.setValueAtTime(0.5, now + 1.1); g.gain.linearRampToValueAtTime(0, now + 1.4);
   const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
   for (const fr of [138, 174]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.connect(f); o.start(now); o.stop(now + 1.5); }
   f.connect(g).connect(audio.ctx.destination);
+}
+/**
+ * CÒI HIỆU LỆNH (HT 05/12/2026: "Còi phải có tác dụng gì đó chứ không phải còi chơi chơi"). Tầm 300 m, nghỉ 2,5 giây giữa hai hồi.
+ *  - Tàu lạ hợp pháp: dừng máy 12 giây chờ kiểm tra (áp sát dễ hơn).
+ *  - Tàu lậu chưa lộ: không chấp hành, tăng tốc bỏ chạy → LỘ MẶT. Tàu "giả vờ hợp tác" thì vẫn dừng như tàu thường.
+ *  - Tàu lậu đang bỏ chạy, cách < 120 m: 50 % chấp hành dừng máy (giống giữ nút ra lệnh dừng, nhưng xa hơn).
+ *  - Tàu lậu loại chiến đấu: khựng lại 3 giây, lộ trên ra-đa 6 giây (chien-dau.js onHorn). Tàu hàng trên luồng: giảm máy nhường đường.
+ *  - Tàu du lịch: hò reo (bat-ngo.js).
+ * Căn cứ đưa vào lời nhắc: Luật Hải quan 54/2014/QH13 Điều 88 khoản 4 (tuần tra, kiểm soát vùng nội thủy, lãnh hải);
+ * NĐ 169/2026/NĐ-CP điểm a khoản 1 Điều 14 — không chấp hành lệnh dừng, khám xét phương tiện vận tải: phạt 1–3 triệu đồng
+ * (mức của tổ chức; cá nhân bằng 1/2 theo điểm a khoản 3 Điều 6).
+ */
+function horn() {
+  if (hornCd > 0) return; hornCd = 2.5;
+  hornSound(); BN.onHorn();
+  const b = $('bHorn'); b.classList.add('vang'); setTimeout(() => b.classList.remove('vang'), 900);
+  if (!game.started || game.over) return;
+  const out = []; let dung = 0, chay = 0;
+  for (const s of vessels) {
+    if (s.d > 300 || s.state === 'xong') continue;
+    if (s.state === 'troi') {
+      if (s.lau && !s.sneaky) {
+        s.state = 'chay'; s.known = true; s.khongDung = true; chay++;
+        toast(`Tàu ${s.name} không chấp hành hiệu lệnh dừng, tăng tốc bỏ chạy — dấu hiệu buôn lậu! (Không chấp hành lệnh dừng: phạt 1–3 triệu đồng với tổ chức, điểm a khoản 1 Điều 14 NĐ 169/2026)`, 'bad');
+      } else { s.hornT = 12; s.known = true; dung++; }
+    } else if (s.state === 'chay' && s.d < 120) {
+      if (Math.random() < 0.5) stopVessel(s); else toast(`Tàu ${s.name} phớt lờ hiệu lệnh, tiếp tục bỏ chạy!`, 'bad');
+    }
+  }
+  if (dung) out.push(`${dung} tàu dừng máy chờ kiểm tra`);
+  const nl = CD.onHorn(); if (nl) out.push(`${nl} tàu lậu khựng lại, lộ trên ra-đa`);
+  const ln = LT.onHorn(); if (ln) out.push(`tàu hàng ${ln} giảm máy nhường đường`);
+  if (out.length) toast('Còi hiệu lệnh: ' + out.join(', ') + '.', 'info');
+  else if (!chay) toast('Còi hiệu lệnh vang xa 300 m — chưa có tàu nào trong tầm.');
 }
 
 // ---------- Điều khiển ----------
@@ -2171,6 +2217,11 @@ function tapSteer(e) {
   if (_ray.ray.intersectPlane(_sea, _hit) && _hit.distanceTo(camera.position) < 3000) { x = _hit.x; z = _hit.z; }
   else { x = ship.pos.x + _ray.ray.direction.x * 500; z = ship.pos.z + _ray.ray.direction.z * 500; }
   if (Math.hypot(x - ship.pos.x, z - ship.pos.z) < 6) return; // chạm ngay trên tàu: bỏ qua
+  // nhấp một lần (không giữ ngón) mà đường thẳng tới điểm bị núi / bờ kè chắn → tự tìm đường vòng tới đó
+  if (pilot.tapping === null && Math.hypot(x - ship.pos.x, z - ship.pos.z) < 2500 && !solid(x, z, 8) && !lineFree(ship.pos.x, ship.pos.z, x, z, 8)) {
+    const n = routeTo(x, z, 'Điểm đã chạm (vòng tránh)');
+    if (n) { tapRing.position.set(x, 0.35, z); tapRingT = 0; tapRingS = Math.min(8, Math.max(1, Math.hypot(x - camera.position.x, z - camera.position.z) / 45)); if (n > 1) toast('Có núi đá / bờ kè chắn — tàu tự chạy vòng tránh.', 'info'); return; }
+  }
   pilot.tapHead = Math.atan2(-(z - ship.pos.z), x - ship.pos.x); pilot.follow = null; pilot.holdHead = null;
   tapRing.position.set(x, 0.35, z); tapRingT = 0;
   tapRingS = Math.min(8, Math.max(1, Math.hypot(x - camera.position.x, z - camera.position.z) / 45)); // xa thì vòng to hơn để ngón tay vẫn thấy
@@ -2260,6 +2311,16 @@ const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d 
  * Bộ điều khiển hướng (tỉ lệ + giảm chấn theo tốc độ quay) — ra lệnh bánh lái để mũi tàu tới `target` mà không lắc qua lại.
  * @param {number} target hướng đích (radian, cùng quy ước ship.head) @returns {number} lệnh bánh lái −1..1
  */
+/**
+ * Quay đầu gắt (> 50°) mà phía mạn định ngoặt có núi / bờ kè sát (18 m) còn mạn kia trống → ngoặt mạn kia.
+ * Sửa lỗi tàu đang đậu cầu cảng quay đầu ngoặt thẳng vào bờ rồi kẹt (05/12/2026).
+ * @param {number} want hướng muốn tới (rad) @returns {number} hướng nên ra lệnh
+ */
+function safeHead(want) {
+  const dh = angDiff(want, ship.head); if (Math.abs(dh) < 0.9) return want;
+  const sg = Math.sign(dh), side = a => { const h = ship.head + a; return solid(ship.pos.x + Math.cos(h) * 18, ship.pos.z - Math.sin(h) * 18, 3); };
+  return side(sg * 0.9) && !side(-sg * 0.9) ? ship.head - sg * 1.2 : want;
+}
 function headCtl(target) {
   const s = ship.v < -0.3 ? -1 : 1;
   return Math.max(-1, Math.min(1, (angDiff(target, ship.head) * 2.4 - ship.yawRate * 1.6) * s));
@@ -2269,6 +2330,23 @@ const FOE_TEN = { xuong: 'Xuồng hải tặc', vutrang: 'Tàu vũ trang', me: '
  * Chọn mục tiêu cho nút TỰ BÁM: hải tặc gần nhất (≤ 600 m) → tàu lạ đang làm việc → thùng hàng gần nhất (≤ 500 m).
  * @returns {{kind:'foe'|'tau'|'thung', ref:object, name:string}|null}
  */
+/**
+ * Đặt tàu tự chạy tới (x, z) theo đường vòng tránh núi đá, bờ kè, cầu cảng (A* trong dia-hinh.js).
+ * @param {number} x @param {number} z @param {string} name tên hiện trên nút TỰ BÁM
+ * @returns {number} số điểm mốc (0 = không tìm được đường, đã báo)
+ */
+function routeTo(x, z, name) {
+  const path = findPath(ship.pos.x, ship.pos.z, x, z);
+  if (!path) { toast('Không tìm được đường biển tới điểm đó.', 'bad'); return 0; }
+  pilot.follow = { kind: 'diem', ref: { x, z, path, i: 0 }, name }; pilot.tapHead = null; pilot.holdHead = null;
+  return path.length;
+}
+/** Quãng đường còn lại theo các điểm mốc (m). @param {{x:number,z:number,path?:Array,i?:number}} r */
+function pathLen(r) {
+  const P = r.path ? r.path.slice(r.i) : [r]; let L = 0, px = ship.pos.x, pz = ship.pos.z;
+  for (const q of P) { L += Math.hypot(q.x - px, q.z - pz); px = q.x; pz = q.z; }
+  return L;
+}
 function pickFollow() {
   let best = null, bd = 600;
   for (const f of CD.foes) if (!f.dead && f.d < bd) { bd = f.d; best = { kind: 'foe', ref: f, name: f.ten || FOE_TEN[f.type] || 'Hải tặc' }; }
@@ -2291,9 +2369,17 @@ function followStep() {
   else if (f.kind === 'diem') { x = r.x; z = r.z; }
   else { if (r.picked) return null; x = r.root.position.x; z = r.root.position.z; }
   const dx = x - ship.pos.x, dz = z - ship.pos.z, d = Math.hypot(dx, dz);
-  if (f.kind === 'diem') { // điểm chọn trên hải đồ: hết ga khi xa, giảm dần khi gần, tới nơi thì nhả
-    if (d < 25) { ship.throttle = 0.15; toast('Đã tới điểm chọn trên hải đồ.', 'good'); return null; }
-    ship.throttle = Math.max(0.25, Math.min(1, d / 120)); return headCtl(Math.atan2(-dz, dx));
+  if (f.kind === 'diem') { // điểm chọn: đi lần lượt qua các điểm mốc vòng tránh núi/bờ; hết ga khi xa, giảm dần khi gần, tới nơi thì nhả
+    if (d < 25) { ship.throttle = 0.15; toast(f.name.includes('hải đồ') ? 'Đã tới điểm chọn trên hải đồ.' : 'Đã tới điểm đã chạm.', 'good'); return null; }
+    let wx = x, wz = z;
+    const P = r.path;
+    if (P) {
+      while (r.i < P.length - 1 && (Math.hypot(P[r.i].x - ship.pos.x, P[r.i].z - ship.pos.z) < 15 || lineFree(ship.pos.x, ship.pos.z, P[r.i + 1].x, P[r.i + 1].z, 9))) r.i++;
+      wx = P[r.i].x; wz = P[r.i].z;
+    }
+    const want = Math.atan2(-(wz - ship.pos.z), wx - ship.pos.x), err = Math.abs(angDiff(want, ship.head));
+    ship.throttle = Math.max(0.25, Math.min(err > 1 ? 0.45 : 1, pathLen(r) / 120)); // góc ngoặt gắt thì chậm lại cho khỏi văng vào bờ
+    return headCtl(safeHead(want));
   }
   let head = Math.atan2(-dz, dx);
   if (f.kind === 'foe' && d < stand) head += Math.PI / 2 * (angDiff(head, ship.head) >= 0 ? -1 : 1); // đủ gần: chạy vòng quanh, súng tự ngắm
@@ -2315,6 +2401,13 @@ function avoidRocks(cmd, dt) {
       const lat = dx * fwd.z - dz * fwd.x, clear = tw.R + (tw.land ? 1 : 9); // lat > 0: đá ở mạn trái; bờ kè chỉ né khi lao thẳng vào
       if (Math.abs(lat) > clear) continue;
       push += (lat >= 0 ? -1 : 1) * (1 - Math.max(0, a - tw.R) / look) * (1 - Math.abs(lat) / clear) * 2.2;
+    }
+    // đang tự lái theo hướng (lái chạm, giữ hướng, tự bám tàu) mà phía trước là bờ kè trụ sở → bẻ lái dọc theo bờ.
+    // Lái tay thì không can thiệp để còn cập cầu cảng sửa tàu.
+    if (pilot.auto && !(pilot.follow && pilot.follow.kind === 'diem')) for (const a of [look * 0.35, look * 0.7, look]) {
+      const px = ship.pos.x + fwd.x * a, pz = ship.pos.z + fwd.z * a, nh = landHit(px, pz, 6); if (!nh) continue;
+      const dx = px - nh[0] * 10 - ship.pos.x, dz = pz - nh[1] * 10 - ship.pos.z, lat = dx * fwd.z - dz * fwd.x;
+      push += (lat >= 0 ? -1 : 1) * (1 - a / (look + 1)) * 2.4; break;
     }
   }
   pilot.avoid += (push - pilot.avoid) * (1 - Math.exp(-dt * 4));
@@ -2377,7 +2470,7 @@ function frame(fixed) {
   let cmd = 0; pilot.auto = false;
   if (steerActive || kb) { if (kb) pilotCancel(); cmd = steerActive ? -steerTouch : kb; }
   else if (pilot.tapHead !== null) {
-    cmd = headCtl(pilot.tapHead); pilot.auto = true;
+    cmd = headCtl(safeHead(pilot.tapHead)); pilot.auto = true;
     if (pilot.tapping === null && Math.abs(angDiff(pilot.tapHead, ship.head)) < 0.03) { pilot.holdHead = pilot.tapHead; pilot.tapHead = null; }
   } else if (pilot.follow) { const c = followStep(); if (c === null) { pilot.follow = null; pilot.holdHead = null; } else { cmd = c; pilot.auto = true; } }
   else {
@@ -2400,7 +2493,7 @@ function frame(fixed) {
   ship.head += ship.yawRate * dt;
   if (!steerActive) steerKnob.style.left = (50 - Math.max(-1, Math.min(1, ship.rudder)) * 40) + 'px'; // núm hiện bánh lái thật (trợ lái đang bẻ)
   updateFollowBtn(dt);
-  tapRingT += dt; tapRing.material.opacity = Math.max(0, 0.95 - tapRingT * 0.45); tapRing.scale.setScalar(tapRingS * (1 + tapRingT * 0.35));
+  tapRingT += dt; hornCd -= dt; $('bHorn').classList.toggle('cd', hornCd > 0); tapRing.material.opacity = Math.max(0, 0.95 - tapRingT * 0.45); tapRing.scale.setScalar(tapRingS * (1 + tapRingT * 0.35));
   fwd.set(Math.cos(ship.head), 0, -Math.sin(ship.head));
   shipVel.copy(fwd).multiplyScalar(ship.v);
   ship.pos.addScaledVector(fwd, ship.v * dt);
@@ -2409,9 +2502,15 @@ function frame(fixed) {
     const cx = tw.grp.position.x + tw.ox, cz = tw.grp.position.z + tw.oz;
     for (const lx of [9, 0, -10]) {
       const px = ship.pos.x + fwd.x * lx, pz = ship.pos.z + fwd.z * lx, dx = px - cx, dz = pz - cz, d = Math.hypot(dx, dz), pen = tw.R + 3 - d;
-      if (pen > 0) { ship.pos.x += dx / d * pen; ship.pos.z += dz / d * pen; if (Math.abs(ship.v) > 1) cam.shake = Math.min(1, Math.abs(ship.v) / 10); ship.v *= -0.25; ship.throttle *= 0.3; break; }
+      if (pen > 0) {
+        ship.pos.x += dx / d * pen; ship.pos.z += dz / d * pen;
+        // chỉ nảy lại khi đang lao VÀO bờ/đá; lái quẹt vào kè lúc quay đầu rời bến thì chỉ đẩy ra, không cắt ga (trước đây kẹt cứng ở cầu cảng)
+        if ((fwd.x * dx + fwd.z * dz) / d * ship.v < -1) { cam.shake = Math.min(1, Math.abs(ship.v) / 10); ship.v *= -0.25; ship.throttle *= 0.3; }
+        break;
+      }
     }
   }
+  if (pushHull(ship.pos, ship.head, 22, 2.9) && Math.abs(ship.v) > 1) ship.v *= 0.5; // khối đất trụ sở (sân cảng) — không leo lên bờ
   // va chạm phao: phao bị đẩy dạt
   for (const b of buoys) for (const lx of [8, 0, -9]) {
     const px = ship.pos.x + fwd.x * lx, pz = ship.pos.z + fwd.z * lx, dx = b.position.x - px, dz = b.position.z - pz, d = Math.hypot(dx, dz);
@@ -2626,7 +2725,7 @@ function fitModel(root, { len, h, rotY = 0, yMin = 0 }) {
   }
 })();
 
-window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot, inspect, bienBanData, moBienBan, LT, BN,
+window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot, inspect, bienBanData, moBienBan, LT, BN, routeTo, solid, findPath,
   // chỉ để kiểm thử: vật thể dưới điểm ảnh (px, py)
   pickAt: (px, py) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px / innerWidth * 2 - 1, -py / innerHeight * 2 + 1), camera);
     const vis = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };

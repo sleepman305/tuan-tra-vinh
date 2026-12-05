@@ -14,6 +14,7 @@ import { makeCargoShip, CARGO_KIND } from './tau-lau.js';
 import { createKhoang, LOOT_OF } from './khoang.js';
 import { createEscorts } from './xuong-ho-tong.js';
 import { ganBxh } from './xep-hang.js';
+import { solid, pushHull, repelLand } from './dia-hinh.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -282,7 +283,7 @@ export function initHaiChien(ctx) {
     if (id === 'hop-dan') return me.wp.mg > 0;
     return true;
   }
-  const inIsland = (x, z, pad) => towers.some(tw => Math.hypot(x - tw.grp.position.x - tw.ox, z - tw.grp.position.z - tw.oz) < tw.R + pad);
+  const inIsland = (x, z, pad) => solid(x, z, pad); // núi đá + đất liền trụ sở (dia-hinh.js)
   const vp = createVatPham({
     scene, camera, ship, game, towers, waveH: W, fx, isMobile, onPickup, itemOk, sfx,
     avoid: (x, z) => inIsland(x, z, 30), canPick: () => !me.dead,
@@ -797,8 +798,8 @@ export function initHaiChien(ctx) {
       for (const tw of towers) {
         const ex = x0 - tw.grp.position.x - tw.ox, ez = z0 - tw.grp.position.z - tw.oz, e = Math.hypot(ex, ez) || 1, m = tw.R + (f.hideTw ? 22 : 70) - e;
         if (m > 0) { ux += (ex / e) * m / 28; uz += (ez / e) * m / 28; }
-        if (e < tw.R + 6) { f.pos.x += (ex / e) * (tw.R + 6 - e); f.pos.z += (ez / e) * (tw.R + 6 - e); }
       }
+      { const rl = repelLand(x0, z0, f.hideTw ? 40 : 110, 28); ux += rl[0]; uz += rl[1]; } // không lấn lên bờ, sân cảng trụ sở
       const want = Math.atan2(-uz, ux), dh = wrapA(want - f.head);
       f.head += clamp(dh, -sp.turn * dt, sp.turn * dt);
       const vT = f.vmax * (f.slow > 0 ? 0.45 : 1) * (Math.abs(dh) > 1.2 ? 0.75 : 1);
@@ -806,6 +807,7 @@ export function initHaiChien(ctx) {
     }
     const hx = Math.cos(f.head), hz = -Math.sin(f.head);
     f.pos.x += hx * f.v * dt; f.pos.z += hz * f.v * dt;
+    if (pushHull(f.pos, f.head, f.m.L, (f.m.B || 5) / 2 + 1.5)) f.v *= 0.92; // mũi/lái chạm núi, bờ kè: dời cả thân ra, không xuyên qua
     // đâm vào tàu HQ: cả hai mất máu
     const rr = f.m.L * 0.45 + 9;
     if (!f.dead && !me.dead && d < rr) {
@@ -1086,7 +1088,8 @@ export function initHaiChien(ctx) {
     }
     if (f.cargo === 'dientu') {
       // khuất sau đảo: đường ngắm tàu HQ → xuồng cắt qua thân đảo
-      f.hid = !f.dead && d > 60 && towers.some(tw => segD(tw.grp.position.x + tw.ox, tw.grp.position.z + tw.oz, ship.pos.x, ship.pos.z, f.pos.x, f.pos.z) < tw.R * 0.8);
+      f.hornT = (f.hornT || 0) - dt;
+      f.hid = !f.dead && d > 60 && !(f.hornT > 0) && towers.some(tw => segD(tw.grp.position.x + tw.ox, tw.grp.position.z + tw.oz, ship.pos.x, ship.pos.z, f.pos.x, f.pos.z) < tw.R * 0.8);
       if (f.hid) { f.hideT += dt; tip('nap', 'Xuồng điện tử lậu nấp sau đảo đá — mất dấu trên ra-đa! Vòng qua đảo để tìm.'); }
       if (f.run && !f.hideTw && f.hideT < 40) {
         let best = null, bd = 750; for (const tw of towers) { const e = Math.hypot(tw.grp.position.x + tw.ox - f.pos.x, tw.grp.position.z + tw.oz - f.pos.z); if (e < bd) { bd = e; best = tw; } }
@@ -1112,7 +1115,7 @@ export function initHaiChien(ctx) {
     const o = { o: lg, x: lg.position.x, z: lg.position.z, yaw: f.head + rand(-0.5, 0.5), vx: hz * side * -3.5 + hx * f.v * 0.3, vz: -hx * side * -3.5 + hz * f.v * 0.3, life: 75, hitT: 0, spin: rand(-0.4, 0.4) };
     o.o.rotation.set(0, o.yaw, 0); hzLogs.push(o);
     fx.splash(_a.set(o.x, W(o.x, o.z), o.z), 1.3); sfx('nuoc', volAt(f.d) * 0.5);
-    tip('go', 'Tàu gỗ lậu vứt hàng xuống biển để chạy cho nhanh — tránh gỗ trôi!');
+    tip('go', 'Tàu gỗ lậu vứt hàng xuống biển để chạy cho nhanh — tránh gỗ trôi! (Tẩu tán, vứt bỏ hàng để trốn kiểm soát: phạt 40–60 triệu đồng với tổ chức — điểm d khoản 5 Điều 14 NĐ 169/2026)');
   }
   /** Thêm một vệt dầu loang (r: bán kính đầy đủ, m; burning: đang cháy). Tối đa 28 vệt, vệt cũ nhất bị thay. */
   const OIL_G = new THREE.PlaneGeometry(2, 2, 6, 6); OIL_G.rotateX(-Math.PI / 2);
@@ -1240,6 +1243,16 @@ export function initHaiChien(ctx) {
       return n ? ` · Hải tặc <b>${n}</b>` : ''; // tên chương đã có ở băng-rôn, không nhắc lại
     },
     kh, esc, seize: (c, nguon, them) => kh.seize(c, nguon, them), spawnFoe,
+    /**
+     * Còi hiệu lệnh của tàu HQ (main.js horn): tàu lậu trong 320 m khựng lại 3 giây (chậm 55 %) và lộ diện 6 giây
+     * kể cả xuồng đang nấp sau đảo. Hải tặc có vũ trang không sợ còi.
+     * @returns {number} số tàu lậu bị ảnh hưởng
+     */
+    onHorn() {
+      let n = 0;
+      for (const f of foes) if (!f.dead && FOE[f.type].passive && f.d < 320) { f.slow = Math.max(f.slow, 3); f.hornT = 6; n++; }
+      return n;
+    },
     /** Số liệu cho biên bản thu giữ (bien-ban.js). */
     bienBan: () => ({ log: kh.log.slice(), khongChe: (me.khongChe || []).slice(), chim: me.kills, mode, dot: waveN }), // spawnFoe: cho cầu nối chơi thử gọi tàu lậu ra gần
     /** Hai ô thống kê hải chiến cho màn kết quả. */

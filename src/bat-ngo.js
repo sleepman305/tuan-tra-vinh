@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import { texAI } from './anh-ai.js';
+import { solid } from './dia-hinh.js';
 
 const TT = {
   caheo: ['🐬', 'Bạn đồng hành của vịnh', 'Đàn cá heo chạy theo mũi tàu'],
@@ -54,7 +55,7 @@ export function initBatNgo(ctx) {
   const near = (x, z, R = 400) => Math.max(0.12, Math.min(1, 1 - Math.hypot(x - ship.pos.x, z - ship.pos.z) / R));
   /** Gắn con vào cha ở độ cao y (Object3D.add trả về CHA nên không xâu chuỗi được). */
   const at = (parent, m, y) => { m.position.y = y; parent.add(m); return m; };
-  const clearAt = (x, z, r) => ctx.towers.every(tw => Math.hypot(x - tw.grp.position.x - tw.ox, z - tw.grp.position.z - tw.oz) > tw.R + r);
+  const clearAt = (x, z, r) => !solid(x, z, r); // núi đá + đất liền trụ sở
 
   // ---------- Huy hiệu thành tích ----------
   let got = {}; try { got = JSON.parse(localStorage.getItem(KHO) || '{}'); } catch { got = {}; }

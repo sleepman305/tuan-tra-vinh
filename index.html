@@ -209,6 +209,10 @@
   #nhomBtn{position:fixed;left:14px;top:calc(env(safe-area-inset-top) + 190px);z-index:4;display:flex;align-items:center;gap:6px;appearance:none;border:1px solid var(--line2);border-radius:12px;padding:6px 10px;background:rgba(8,20,40,.78);color:var(--ink);font:800 12px var(--font);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
   #nhomBtn.on{background:linear-gradient(180deg,#ffd54a,#f2b705);color:#1a1300}
   @media (max-width:760px){#nhomBtn{left:8px;top:calc(env(safe-area-inset-top) + 196px)}}
+  /* nút CÒI hiệu lệnh: ngay dưới nút Nhòm (HT 05/12/2026: "Nút còi đưa ra màn hình") */
+  #bHorn{position:fixed;left:14px;top:calc(env(safe-area-inset-top) + 236px);z-index:4;display:flex;align-items:center;gap:6px;appearance:none;border:1px solid rgba(255,154,60,.6);border-radius:12px;padding:6px 10px;background:rgba(8,20,40,.78);color:var(--ink);font:800 12px var(--font);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  #bHorn svg{color:#ffb15c} #bHorn.cd{opacity:.55} #bHorn.vang{background:linear-gradient(180deg,#ffb15c,#e8771a);color:#1a0d00} #bHorn.vang svg{color:#1a0d00}
+  @media (max-width:760px){#bHorn{left:8px;top:calc(env(safe-area-inset-top) + 242px)}}
   /* biên bản thu giữ (src/bien-ban.js) */
   #bbM{z-index:13} #bbM .card{max-width:640px;padding:14px} #bbM img{width:100%;border-radius:8px;display:block;box-shadow:0 8px 30px rgba(0,0,0,.5)}
   #bbM .bbTip{font-size:12px!important;color:var(--mute)!important;text-align:center} #bbM a{display:block;text-decoration:none}
@@ -224,6 +228,9 @@
   .modal button.ktC:disabled{cursor:default;opacity:1} .modal button.ktC.da{background:rgba(0,0,0,.25)} .modal button.ktC.trung{background:rgba(61,220,132,.16);border-color:#3ddc84}
   .modal button.ktC b{font-size:12px;color:#9fb2c8} .modal button.ktC b.ok{color:#3ddc84}
   .ktMsg{margin-top:12px!important} .ktMsg.ok{color:#3ddc84!important;font-weight:800} .ktMsg.bad{color:#ff8a7a!important;font-weight:800}
+  .ktQ{margin:4px 0 10px;padding:12px 14px;border-radius:12px;background:rgba(242,183,5,.1);border:1px solid rgba(242,183,5,.45);font-weight:800;font-size:14.5px;line-height:1.45;color:#fff}
+  .modal button.ktA span{font-weight:600;font-size:13px;line-height:1.4} .modal button.ktC.sai{background:rgba(255,90,70,.16);border-color:#ff6a5a}
+  .ktCC{margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:12.5px;line-height:1.55;color:var(--ink)} .ktCC b{color:var(--gold2)}
   @media (max-width:520px){.ktGrid{grid-template-columns:1fr}}
   .mk.foe.esc{border-left-color:#4fb3ff} .mk.foe.esc .hpb u{background:linear-gradient(90deg,#1d6fd1,#4fb3ff)} .mk.foe.esc.hit{background:rgba(10,40,110,.85)}
   #dmgLayer{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}
@@ -285,7 +292,6 @@
   <div class="bar panel">
     <button id="bTap">Lái chạm</button>
     <button id="bCam">Bám đuôi</button>
-    <button id="bHorn">Còi</button>
     <button id="bMap">Hải đồ</button>
     <button id="bWx">Thời tiết</button>
     <button id="bSnd" class="on">Âm thanh</button>
@@ -293,6 +299,7 @@
     <button id="bPost" class="on">Hậu kỳ</button>
   </div>
 </div>
+<button id="bHorn" aria-label="Còi hiệu lệnh" title="Còi hiệu lệnh (H)"><svg viewBox="0 0 24 24" width="20" height="20"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 10v4h4l7 5V5L7 10H3z"/><path d="M17.5 8.5a5 5 0 0 1 0 7M20 6a8.5 8.5 0 0 1 0 12"/></g></svg><span>Còi</span></button>
 <div class="pad panel" id="steer"><label>Bánh lái</label><i></i></div>
 <button id="bFollow" class="panel hide">TỰ BÁM<small></small></button>
 <div class="pad panel" id="thr"><label>Ga</label><b></b><i></i></div>

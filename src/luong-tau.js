@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { datNhan } from './nhan.js';
 import { BASE } from './tru-so.js';
+import { pushHull, repelLand } from './dia-hinh.js';
 /** Điểm (x, z) nằm trên bờ khu trụ sở (dải đất phía bắc cầu cảng) — cộng lề `pad` m. */
 const onLand = (x, z, pad) => x > BASE.x0 - pad && x < BASE.x1 + pad && z < BASE.quayZ + pad;
 
@@ -131,10 +132,12 @@ export function createLuong(ctx) {
     // giữ hướng; né đảo bằng véc-tơ đẩy
     let ux = Math.cos(lane.head), uz = -Math.sin(lane.head);
     for (const tw of ctx.towers) { const ex = lane.pos.x - tw.grp.position.x - tw.ox, ez = lane.pos.z - tw.grp.position.z - tw.oz, e = Math.hypot(ex, ez) || 1, m = tw.R + 160 - e; if (m > 0) { ux += ex / e * m / 60; uz += ez / e * m / 60; } }
-    if (onLand(lane.pos.x, lane.pos.z, 160)) uz += (BASE.quayZ + 160 - lane.pos.z) / 40; // tránh bờ trụ sở
+    { const rl = repelLand(lane.pos.x, lane.pos.z, 220, 40); ux += rl[0]; uz += rl[1]; } // tránh bờ trụ sở
     const dh = wrapA(Math.atan2(-uz, ux) - lane.head); lane.head += Math.max(-0.08 * dt, Math.min(0.08 * dt, dh));
     const hx = Math.cos(lane.head), hz = -Math.sin(lane.head);
-    lane.pos.x += hx * lane.v * dt; lane.pos.z += hz * lane.v * dt;
+    lane.yieldT = (lane.yieldT || 0) - dt; const vL = lane.yieldT > 0 ? lane.v * 0.35 : lane.v; // nghe còi HQ: giảm máy nhường đường
+    lane.pos.x += hx * vL * dt; lane.pos.z += hz * vL * dt;
+    pushHull(lane.pos, lane.head, L, B / 2 + 1.5);
     const x = lane.pos.x, z = lane.pos.z, W = ctx.W;
     const hB = W(x + hx * L * 0.35, z + hz * L * 0.35), hS = W(x - hx * L * 0.35, z - hz * L * 0.35);
     lane.o.g.position.set(x, (hB + hS) / 2 - 0.9, z); lane.o.g.rotation.set(0, lane.head, Math.atan2(hB - hS, L * 0.7) * 0.5);
@@ -261,6 +264,8 @@ export function createLuong(ctx) {
   return {
     update(dt, t) { updateLane(dt, t); updateRadio(dt); },
     camHook, report, toggleNhom,
+    /** Còi hiệu lệnh HQ trong 400 m: tàu hàng giảm máy 12 giây nhường đường. @returns {string|null} tên tàu */
+    onHorn() { if (!lane.o || !lane.o.g.visible || lane.d > 400) return null; lane.yieldT = 12; return lane.name; },
     /** Vẽ tàu hàng (chữ nhật xám) và vùng khả nghi lên ra-đa. */
     radar(c, P, R, k) {
       if (lane.o && lane.o.g.visible) {
