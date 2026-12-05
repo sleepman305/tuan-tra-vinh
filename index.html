@@ -195,6 +195,23 @@
   .mk.foe.dot{width:auto;height:auto;padding:0;background:transparent;border:0;box-shadow:none}
   .mk.foe.dot span,.mk.foe.dot .hpb{display:none} .mk.foe.dot .ico{width:13px;height:13px;box-shadow:0 0 0 1.5px #ff3b30,0 0 6px rgba(255,59,48,.7)}
   .mk.vpk{font-weight:800}
+  /* biên bản thu giữ (src/bien-ban.js) */
+  #bbM{z-index:13} #bbM .card{max-width:640px;padding:14px} #bbM img{width:100%;border-radius:8px;display:block;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+  #bbM .bbTip{font-size:12px!important;color:var(--mute)!important;text-align:center} #bbM a{display:block;text-decoration:none}
+  /* màn khám tàu (src/kham-tau.js) */
+  #ktM{z-index:12} #ktM .card{max-width:560px}
+  #ktM h2{font-size:24px} #ktM h3{margin:12px 0 6px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--gold2)}
+  #ktM .sub{margin:-6px 0 4px;font-size:13px;color:var(--mute)}
+  .ktGiay ul{margin:0;padding:10px 12px 10px 28px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;font-size:13px;line-height:1.6}
+  .ktGiay li.nghi,.ktGiay li.bad{color:#ffb36b;font-weight:700}
+  .ktGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .modal button.ktC{margin:0;padding:10px 12px;text-align:left;display:flex;flex-direction:column;gap:3px;background:rgba(255,255,255,.06);border:1px solid var(--line2);color:var(--ink);box-shadow:none;border-radius:12px;font-weight:600;font-size:12.5px;line-height:1.35;cursor:pointer}
+  .modal button.ktC i{font-style:normal;font-weight:900;font-size:14px;color:#fff}
+  .modal button.ktC:disabled{cursor:default;opacity:1} .modal button.ktC.da{background:rgba(0,0,0,.25)} .modal button.ktC.trung{background:rgba(61,220,132,.16);border-color:#3ddc84}
+  .modal button.ktC b{font-size:12px;color:#9fb2c8} .modal button.ktC b.ok{color:#3ddc84}
+  .ktMsg{margin-top:12px!important} .ktMsg.ok{color:#3ddc84!important;font-weight:800} .ktMsg.bad{color:#ff8a7a!important;font-weight:800}
+  @media (max-width:520px){.ktGrid{grid-template-columns:1fr}}
+  .mk.foe.esc{border-left-color:#4fb3ff} .mk.foe.esc .hpb u{background:linear-gradient(90deg,#1d6fd1,#4fb3ff)} .mk.foe.esc.hit{background:rgba(10,40,110,.85)}
   #dmgLayer{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}
   .dmg{position:absolute;left:0;top:0;font-size:17px;font-weight:900;color:#fff;-webkit-text-stroke:1px rgba(0,0,0,.55);text-shadow:0 2px 6px rgba(0,0,0,.7);white-space:nowrap}
   .dmg.crit{font-size:24px;color:#ffd54a} .dmg.me{color:#ff6a5a;font-size:18px} .dmg.heal{color:#5ff0a0;font-size:20px}
@@ -239,7 +256,7 @@
     .mk{font-size:10px;padding:2px 6px} .mk.foe{max-width:170px;font-size:10px}
   }
 </style>
-  <script type="module" crossorigin src="./assets/index-C3UISRqT.js"></script>
+  <script type="module" crossorigin src="./assets/index-BaH0oJEo.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-B3gpVRUl.css">
 </head>
 <body>
@@ -304,7 +321,7 @@
 
 <script>
   window.addEventListener('error', e => { document.getElementById('err').textContent = 'Lỗi: ' + e.message; });
-</script>
+</script>
 
 </body>
 </html>
