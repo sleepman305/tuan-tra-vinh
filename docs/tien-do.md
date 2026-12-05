@@ -45,6 +45,23 @@ Từ 05/12 làm thẳng trong kho này (không qua OhMyGame nữa). Sổ cũ c�
     vẽ lại bằng Flow (`public/vat-pham/*.webp`, cắt vuông bằng scratchpad cat_icon.py). Thử: `?batngo=buom&nhin=buom`, `window.__goc`.
   - Vẽ Flow: `video-explainer/ve_flow.ve(lời, '16:9', tệp)` qua Chrome 9333; ~1,5 phút/ảnh.
 
+- 05/12 tối HT góp 3 ý (nguyên văn: "Tàu địch đi cả vào sân của cầu cảng, tàu đi xuyên cả núi, chạm trên bản đồ chỉ đi đường thẳng
+  chứ ko biết tránh chướng ngại vậy, ví dụ đâm luôn vào cầu cảng. Sửa đi. Nút còi đưa ra màn hình. Còi phải có tác dụng gì đó…
+  Đưa vào các cuộc kiểm tra tàu các giấy tờ theo quy định hiện tại của pháp luật hải quan… (chủ yếu hải quan chơi)"). XONG (gh-pages fd6e761):
+  - `src/dia-hinh.js`: khối đất trụ sở là HÌNH CHỮ NHẬT ĐẶC (x −450..150, z −1300..quayZ) — trước chỉ có vòng tròn dọc mép kè nên
+    lọt vào sân; `pushHull` đẩy 3 điểm mũi–giữa–lái (trước chỉ đẩy tâm → mũi tàu dài cắm vào núi); `repelLand`; `findPath` A* lưới
+    ≥ 10 m (~10 ms) + kéo căng dây. Gắn cho tàu địch, tàu lạ (sinh tàu cũng tránh đất), tàu container, xuồng hộ tống, tàu bất ngờ.
+  - Chạm hải đồ → `routeTo` đi theo điểm mốc (vẽ đường gấp khúc trên hải đồ); lái chạm nhấp 1 lần mà đường thẳng bị chắn → cũng
+    tìm đường vòng. `safeHead`: quay đầu gắt sát bờ thì ngoặt mạn trống. Va chạm tàu HQ chỉ nảy khi lao VÀO bờ (trước: lái quẹt kè
+    lúc rời bến → cắt ga mỗi khung → kẹt cứng ở cầu cảng).
+  - Còi: nút `#bHorn` dưới nút Nhòm (bỏ khỏi menu); tầm 300 m, nghỉ 2,5 s. Tàu hợp pháp dừng máy 12 s; tàu lậu chưa lộ bỏ chạy + lộ
+    (nhắc điểm a khoản 1 Điều 14 NĐ 169/2026); tàu lậu đang chạy < 120 m: 50 % dừng; tàu lậu chiến đấu khựng 3 s + lộ ra-đa
+    (`CD.onHorn`); tàu hàng luồng giảm máy (`LT.onHorn`).
+  - `src/cau-hoi.js`: 34 câu (hồ sơ tàu biển Điều 65, 67 NĐ 08/2015 sửa bởi NĐ 167/2025; xử phạt NĐ 169/2026 — mức Chương II là
+    của TỔ CHỨC, cá nhân 1/2; Luật HQ Điều 88). Văn bản gốc: `SKILLS/stq-skill/references/van-ban-goc/`. Màn khám tàu có Bước 1
+    câu hỏi (đúng: +1 lượt khám, +3 uy tín, +40 điểm; sai −2 uy tín; luôn hiện căn cứ); màn kết quả có "Câu hỏi nghiệp vụ đúng x/y".
+  - Bẫy thử: bước `js:` của thu1.py tách theo dấu `|` → trong mã thử dùng `??` thay `||`. thu1.py nhận VW/VH để thử khổ điện thoại.
+
 ## Bẫy đã gặp (05/12)
 - Ô VUÔNG ĐEN nhấp nháy = NaN cả một hạt Points: (1) `smoothstep(.5,.1,x)` ngưỡng ngược → không xác định theo chuẩn GLSL;
   (2) `Math.pow(1 - fr, 1.6)` khi hạt vừa quá tuổi (1−fr < 0) → NaN vào thuộc tính độ mờ. Luôn kẹp cơ số ≥ 0, ngưỡng tăng dần.
