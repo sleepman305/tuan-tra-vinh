@@ -62,9 +62,24 @@ Từ 05/12 làm thẳng trong kho này (không qua OhMyGame nữa). Sổ cũ c�
     câu hỏi (đúng: +1 lượt khám, +3 uy tín, +40 điểm; sai −2 uy tín; luôn hiện căn cứ); màn kết quả có "Câu hỏi nghiệp vụ đúng x/y".
   - Bẫy thử: bước `js:` của thu1.py tách theo dấu `|` → trong mã thử dùng `??` thay `||`. thu1.py nhận VW/VH để thử khổ điện thoại.
 
+- 06/12 HT góp 3 ý (nguyên văn: "Game đang có lỗi: tàu đi được xuyên đất liền, hãy sửa lại. Thêm cả khu cực gần bờ có thể dễ bị
+  mắc cạn, phài mất tiền và chờ tàu cứu hộ ra kéo mất 30 phút. Có cảnh báo bãi cạn. Thêm: phát hiện tàu tán công mình hoặc tàu lậu
+  bỏ chạy hoặc tàu mục tiêu kiểm tra thì camera tạ thay đổi góc quay để tàu đó hiện ra trong tầm nhìn"). XONG (main 96fdc37, gh-pages 3459227):
+  - Xuyên đất: đồi cây rộng 1.400 m nhưng va chạm chỉ phủ sân cảng 600 m → `LAND` (dia-hinh.js) = hợp 2 hình chữ nhật (sân cảng
+    + `HILL` export từ tru-so.js); `boxPush` tìm lối ra ngắn nhất không rơi vào khối khác; radar/hải đồ vẽ đủ 2 khối; luong-tau dùng `onLand` chung.
+  - `src/mac-can.js`: bãi cạn 70 m quanh đồi, 30 m quanh núi đá (`shoalAt`, `SH_I`); độ sâu 0,3–5,7 m, mớn nước 2,4 m + squat
+    0,055 m/(m/s); dải cảnh báo vàng–đen + bíp, phao vàng–đen (biển "BÃI CẠN"), radar/hải đồ tô cam; mắc cạn → trừ 150 tr đ (quỹ được
+    âm, `kh.spend`), −3 uy tín, tàu cứu hộ chạy tới 20 phút + móc cáp 2 + kéo 8 = 30 phút GAME (1 phút = 1 giây thật — chờ cho HT
+    quyết có muốn lâu hơn). A* + lineFree tránh bãi cạn; chạm hải đồ vào bãi cạn bị từ chối.
+  - Máy quay `focusCam(o, pri, dur)` (main.js): ưu tiên 3 tàu tấn công (CD `onSpot` khi < 520 m) > 2 tàu bỏ chạy > 1 mục tiêu
+    kiểm tra mới; vuốt màn hình là huỷ; mắc cạn thì quay về tàu cứu hộ (pri 4).
+  - Thử: `__g.MC._test.ground()`, `__g.MC._test.off=true` (tắt mắc cạn để thử va chạm), `__OHMYGAME_PLAYTEST__.step(ms)` tua giờ.
+
 ## Bẫy đã gặp (05/12)
 - Ô VUÔNG ĐEN nhấp nháy = NaN cả một hạt Points: (1) `smoothstep(.5,.1,x)` ngưỡng ngược → không xác định theo chuẩn GLSL;
   (2) `Math.pow(1 - fr, 1.6)` khi hạt vừa quá tuổi (1−fr < 0) → NaN vào thuộc tính độ mờ. Luôn kẹp cơ số ≥ 0, ngưỡng tăng dần.
 - Chú thích `//` trong shader viết một dòng nuốt hết phần sau → dùng `/* */`.
 - Raycaster của three.js vẫn trúng vật thể đang ẩn → lọc theo visible của cả chuỗi cha khi dò.
+- `npx vite preview` có lúc không lên cổng (06/12) → thu1.py chạy `python -m http.server` trong dist/, cổng ngẫu nhiên,
+  goto `wait_until=domcontentloaded`; trong headless khung hình chậm nên đo đường đi phải dùng `step(ms)`.
 - Tham số thử: `?chedo=votan`, `?nhin=truso|truso2|tau|tau2`; `window.__g.pickAt(px,py)` dò vật dưới điểm ảnh.
