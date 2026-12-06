@@ -27,7 +27,8 @@ import { makeGaChoi } from './hon-ga-choi.js';
 import { datNhan, chotNhan } from './nhan.js';
 import { makeTruSo, BASE } from './tru-so.js';
 import { createKhamTau } from './kham-tau.js';
-import { initDiaHinh, solid, pushHull, repelLand, lineFree, findPath, landHit } from './dia-hinh.js';
+import { initDiaHinh, solid, pushHull, repelLand, lineFree, findPath, landHit, LAND, SH_I, shoalAt } from './dia-hinh.js';
+import { initMacCan } from './mac-can.js';
 import { moBienBan } from './bien-ban.js';
 import { createLuong } from './luong-tau.js';
 import { ganBxh, tenNguoiChoi } from './xep-hang.js';
@@ -1547,7 +1548,7 @@ function updateVessels(dt) {
     if (d < 260) s.known = true;
     if (s.state === 'troi' && s.lau && !s.sneaky && game.started && !game.over && d < (s.lost ? 260 : 170)) {
       s.state = 'chay'; s.warned = false;
-      toast(`Tàu ${s.name} phát hiện tàu Hải quan, tăng tốc bỏ chạy! Đuổi theo!`, 'bad');
+      toast(`Tàu ${s.name} phát hiện tàu Hải quan, tăng tốc bỏ chạy! Đuổi theo!`, 'bad'); focusCam(s, 2, 8);
     }
     let want = s.head, vT = 1.2, rate = 0.12;
     if (s.state === 'troi' || (s.state === 'xong' && s.res === 'ok')) want = s.head + Math.sin(t * 0.07 + s.wander) * 0.6;
@@ -1636,7 +1637,7 @@ function onKham(s, r) {
     CD.seize(s.cargo, `Tàu ${s.name}`, r.luot === 1 ? 1 : 0);
   } else if (r.kq === 'sot') {
     s.state = 'chay'; s.sneaky = false; s.lost = false; s.warned = false; s.prog = 0; game.score = Math.max(0, game.score - 50);
-    toast(`Không tìm ra hàng — tàu ${s.name} lợi dụng sơ hở nổ máy bỏ chạy! Đuổi theo!`, 'bad');
+    toast(`Không tìm ra hàng — tàu ${s.name} lợi dụng sơ hở nổ máy bỏ chạy! Đuổi theo!`, 'bad'); focusCam(s, 2, 8);
   } else if (r.kq === 'lot') {
     s.state = 'troi'; s.lost = true; s.sneaky = false; s.prog = 0;
     uyTin(-10, `Bỏ lọt tàu ${s.name}`);
@@ -1693,6 +1694,7 @@ function bienBanData(diem = game.score) {
 function updateAction(dt) {
   let f = null, best = 1e9;
   for (const s of vessels) if (s.state !== 'xong' && s.d < 450) { const sc = s.d - (s.state === 'chay' ? 300 : 0); if (sc < best) { best = sc; f = s; } }
+  if (f && f !== game.focus && f.state !== 'chay' && f.state !== 'xong') focusCam(f, 1, 5); // tàu mục tiêu kiểm tra mới: máy quay xoay cho thấy tàu
   game.focus = f;
   let label = 'Tìm tàu lạ trên radar', ok = false, mode = '';
   const kn = Math.abs(ship.v) * 1.944;
@@ -1707,7 +1709,7 @@ function updateAction(dt) {
   if (holding) {
     f.prog += dt / (mode === 'dung' ? 3.5 : 2.6);
     if (mode === 'dung' && !f.warned) { f.warned = true; toast(`Loa: “Hải quan Việt Nam! Yêu cầu tàu ${f.name} dừng máy để kiểm tra!”`, 'info'); }
-    if (mode === 'kt' && f.sneaky && f.prog > 0.45) { f.sneaky = false; f.state = 'chay'; f.prog = 0; f.warned = false; toast(`Tàu ${f.name} bất ngờ nổ máy bỏ chạy! Đuổi theo!`, 'bad'); }
+    if (mode === 'kt' && f.sneaky && f.prog > 0.45) { f.sneaky = false; f.state = 'chay'; f.prog = 0; f.warned = false; toast(`Tàu ${f.name} bất ngờ nổ máy bỏ chạy! Đuổi theo!`, 'bad'); focusCam(f, 2, 8); }
     else if (f.prog >= 1) { f.prog = 0; if (mode === 'dung') stopVessel(f); else inspect(f); }
   }
   // nút vàng chỉ hiện khi có tàu trong tầm làm việc (dừng tàu < 75 m, kiểm tra < 40 m) hoặc đang giữ dở
@@ -1764,7 +1766,8 @@ function drawRadar() {
   const P = (x, z) => { const dx = x - ship.pos.x, dz = z - ship.pos.z; return [R + (dx * rx + dz * rz) * k, R - (dx * fx + dz * fz) * k]; };
   c.fillStyle = 'rgba(170,200,170,.5)';
   for (const tw of towers) { if (tw.land) continue; const [x, y] = P(tw.grp.position.x + tw.ox, tw.grp.position.z + tw.oz); c.beginPath(); c.arc(x, y, Math.max(1.5, tw.R / 1.25 * k), 0, 7); c.fill(); }
-  { c.beginPath(); [[BASE.x0, BASE.quayZ], [BASE.x1, BASE.quayZ], [BASE.x1, -6000], [BASE.x0, -6000]].forEach(([x, z], i) => { const [a, b] = P(x, z); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.fill(); }
+  for (const r of LAND) { c.beginPath(); [[r.x0, r.z1], [r.x1, r.z1], [r.x1, r.z0], [r.x0, r.z0]].forEach(([x, z], i) => { const [a, b] = P(x, z); i ? c.lineTo(a, b) : c.moveTo(a, b); }); c.fill(); } // sân cảng + đồi (cả hai cánh)
+  MC.radar(c, P, R, k); c.fillStyle = 'rgba(170,200,170,.5)';
   c.strokeStyle = 'rgba(95,224,200,.22)'; c.lineWidth = 1;
   for (const f of [1 / 3, 2 / 3]) { c.beginPath(); c.arc(R, R, (R - 4) * f, 0, 7); c.stroke(); }
   c.beginPath(); c.moveTo(R, 4); c.lineTo(R, S0 - 4); c.moveTo(4, R); c.lineTo(S0 - 4, R); c.strokeStyle = 'rgba(95,224,200,.1)'; c.stroke();
@@ -1806,7 +1809,8 @@ function drawMap() {
   }
   c.fillStyle = '#4f6b4a';
   for (const tw of towers) { if (tw.land) continue; const [x, y] = P(tw.grp.position.x + tw.ox, tw.grp.position.z + tw.oz); c.beginPath(); c.arc(x, y, tw.R / 1.25 * k, 0, 7); c.fill(); }
-  { const [a, b] = P(BASE.x0, -6000), [a2, b2] = P(BASE.x1, BASE.quayZ); c.fillStyle = '#5b6f4f'; c.fillRect(a, b, a2 - a, b2 - b); }
+  MC.map(c, P, k);
+  for (const r of LAND) { const [a, b] = P(r.x0, r.z0), [a2, b2] = P(r.x1, r.z1); c.fillStyle = '#5b6f4f'; c.fillRect(a, b, a2 - a, b2 - b); }
   for (const b of buoys) { const [x, y] = P(b.position.x, b.position.z); c.fillStyle = b.userData.base.r > 0.5 ? '#e53935' : '#43a047'; c.fillRect(x - 1.5, y - 1.5, 3, 3); }
   c.font = '600 12px -apple-system,Segoe UI,Roboto,Arial'; c.textAlign = 'center';
   for (const s of vessels) {
@@ -1902,6 +1906,7 @@ mapEl.addEventListener('pointerdown', e => {
   const k = Math.min(innerWidth, innerHeight) / 2 / 2000;
   const x = ship.pos.x + (e.clientX - innerWidth / 2) / k, z = ship.pos.z + (e.clientY - innerHeight / 2) / k;
   if (solid(x, z, 8)) { toast('Điểm đó là đất liền hoặc núi đá — chọn điểm trên mặt biển.', 'bad'); return; }
+  if (shoalAt(x, z) > 0) { toast('Điểm đó là bãi cạn (vùng tô cam trên hải đồ) — tàu sẽ mắc cạn, chọn điểm xa bờ hơn.', 'bad'); return; }
   const n = routeTo(x, z, 'Điểm đã chọn trên hải đồ'); if (!n) return;
   startAudio(); beep(660, 0.08); toggleMap();
   toast(`Tự chạy tới điểm đã chọn · ${Math.round(pathLen(pilot.follow.ref))} m${n > 1 ? `, vòng tránh núi/bờ qua ${n - 1} điểm` : ''}. Chạm bánh lái hoặc ga để thôi.`, 'info');
@@ -2126,7 +2131,7 @@ function horn() {
     if (s.state === 'troi') {
       if (s.lau && !s.sneaky) {
         s.state = 'chay'; s.known = true; s.khongDung = true; chay++;
-        toast(`Tàu ${s.name} không chấp hành hiệu lệnh dừng, tăng tốc bỏ chạy — dấu hiệu buôn lậu! (Không chấp hành lệnh dừng: phạt 1–3 triệu đồng với tổ chức, điểm a khoản 1 Điều 14 NĐ 169/2026)`, 'bad');
+        toast(`Tàu ${s.name} không chấp hành hiệu lệnh dừng, tăng tốc bỏ chạy — dấu hiệu buôn lậu! (Không chấp hành lệnh dừng: phạt 1–3 triệu đồng với tổ chức, điểm a khoản 1 Điều 14 NĐ 169/2026)`, 'bad'); focusCam(s, 2, 8);
       } else { s.hornT = 12; s.known = true; dung++; }
     } else if (s.state === 'chay' && s.d < 120) {
       if (Math.random() < 0.5) stopVessel(s); else toast(`Tàu ${s.name} phớt lờ hiệu lệnh, tiếp tục bỏ chạy!`, 'bad');
@@ -2290,7 +2295,8 @@ const CD = initHaiChien({
   getAudio: () => audio, soundOn: () => soundOn, win, gaChoi: GA_CHOI,
   baseDist: () => truSo.dist(ship.pos.x, ship.pos.z), inspect, moBienBan: () => moBienBan(bienBanData()),
   /** Kéo tàu về cầu cảng trụ sở (hồi sinh ở chế độ vô tận). */
-  toBase: () => { ship.pos.set(BASE.x, 0, BASE.z); ship.head = 0; ship.v = 0; ship.throttle = 0.2; ship.rudder = 0; ship.yawRate = 0; pilotCancel(); },
+  toBase: () => { MC.cancel(); ship.pos.set(BASE.x, 0, BASE.z); ship.head = 0; ship.v = 0; ship.throttle = 0.2; ship.rudder = 0; ship.yawRate = 0; pilotCancel(); },
+  onSpot: (o, pri, dur) => focusCam(o, pri, dur), // phát hiện tàu tấn công / tàu lậu bỏ chạy → máy quay xoay về phía nó
 });
 // Bất ngờ trên vịnh (cá heo, thuyền buồm nâu, tàu du lịch, pháo hoa + cờ) — xem src/bat-ngo.js; gọi thử ?batngo=<tên>
 const BN = initBatNgo({
@@ -2303,6 +2309,35 @@ const LT = createLuong({
   scene, camera, boat, ship, H: { vesselHull, shadowy }, W: (x, z) => waveH(x, z, t, S.amp), towers, toast, uyTin, emitW, game, vessels,
   foes: () => CD.foes, marks: $('marks'), fovFor, isMobile, score: n => { game.score += n; },
 });
+// Bãi cạn, mắc cạn, tàu cứu hộ — src/mac-can.js (lệnh HT 06/12/2026)
+const MC = initMacCan({
+  scene, camera, ship, fwd, game, towers, cam, toast, beep, emitW, waveH: (x, z) => waveH(x, z, t, S.amp), kh: CD.kh, uyTin,
+  pilotCancel, isMobile, isDead: () => CD.me.dead, onFocus: (o, pri, dur) => focusCam(o, pri, dur),
+});
+
+// ---------- Máy quay tự xoay về tàu đáng chú ý ----------
+/**
+ * Lệnh HT 06/12/2026 (nguyên văn): "phát hiện tàu tấn công mình hoặc tàu lậu bỏ chạy hoặc tàu mục tiêu kiểm tra thì camera
+ * tự thay đổi góc quay để tàu đó hiện ra trong tầm nhìn".
+ * Cách làm: máy quay vòng ra phía sau tàu ta, đối diện tàu kia (lệch 0,35 rad để thân tàu ta không che), điểm nhìn dịch dần
+ * về phía tàu kia; giữ `dur` giây rồi trả về góc thường. Người chơi vuốt xoay máy quay thì huỷ ngay.
+ * Mức ưu tiên: 3 tàu tấn công > 2 tàu bỏ chạy > 1 tàu mục tiêu kiểm tra; một tàu chỉ được xoay tới 1 lần mỗi 20 giây.
+ */
+const camFocus = { o: null, until: 0, pri: 0, k: 0, side: 1, dir: new THREE.Vector3(1, 0, 0), dist: 0, seen: new WeakMap() };
+/**
+ * Yêu cầu máy quay xoay cho tàu `o` hiện ra trong khung hình.
+ * @param {{pos: THREE.Vector3, dead?: boolean, gone?: boolean}} o tàu cần nhìn @param {number} [pri=1] ưu tiên @param {number} [dur=6] giây
+ */
+function focusCam(o, pri = 1, dur = 6) {
+  if (!o || !o.pos || cam.mode === 2 || !game.started || game.over) return;
+  const now = performance.now() / 1000;
+  if (now - cam.lastDrag < 1.5) return; // người chơi đang tự xoay góc nhìn
+  if (now - (camFocus.seen.get(o) ?? -99) < 20) return;
+  if (camFocus.o && now < camFocus.until && pri <= camFocus.pri && camFocus.o !== o) return;
+  camFocus.seen.set(o, now); camFocus.o = o; camFocus.until = now + dur; camFocus.pri = pri;
+  const a = Math.atan2(-(o.pos.z - ship.pos.z), o.pos.x - ship.pos.x);
+  camFocus.side = angDiff(cam.yaw, a - ship.head) >= 0 ? 1 : -1; // lệch về phía máy quay đang đứng cho đỡ phải quay xa
+}
 
 // ---------- Trợ lái: điều khiển hướng, tự bám mục tiêu, tránh đá ----------
 /** Hiệu hai góc, gói về (-π, π]. @param {number} a @param {number} b @returns {number} */
@@ -2398,7 +2433,7 @@ function avoidRocks(cmd, dt) {
     for (const tw of towers) {
       const dx = tw.grp.position.x + tw.ox - ship.pos.x, dz = tw.grp.position.z + tw.oz - ship.pos.z;
       const a = dx * fwd.x + dz * fwd.z; if (a <= 0 || a > look + tw.R) continue;
-      const lat = dx * fwd.z - dz * fwd.x, clear = tw.R + (tw.land ? 1 : 9); // lat > 0: đá ở mạn trái; bờ kè chỉ né khi lao thẳng vào
+      const lat = dx * fwd.z - dz * fwd.x, clear = tw.R + (tw.land ? 1 : SH_I * 0.5 + 9); // lat > 0: đá ở mạn trái; bờ kè chỉ né khi lao thẳng vào; núi đá né cả nửa dải bãi cạn
       if (Math.abs(lat) > clear) continue;
       push += (lat >= 0 ? -1 : 1) * (1 - Math.max(0, a - tw.R) / look) * (1 - Math.abs(lat) / clear) * 2.2;
     }
@@ -2413,7 +2448,7 @@ function avoidRocks(cmd, dt) {
   pilot.avoid += (push - pilot.avoid) * (1 - Math.exp(-dt * 4));
   const warn = Math.abs(pilot.avoid) > 0.2;
   steerPad.classList.toggle('warn', warn);
-  if (warn && t - pilot.warnT > 6 && game.started) { pilot.warnT = t; toast('Trợ lái: núi đá phía trước — tự bẻ lái tránh', 'bad'); beep(880, 0.12); setTimeout(() => beep(880, 0.12), 180); }
+  if (warn && t - pilot.warnT > 6 && game.started) { pilot.warnT = t; toast('Trợ lái: núi đá, bãi cạn phía trước — tự bẻ lái tránh', 'bad'); beep(880, 0.12); setTimeout(() => beep(880, 0.12), 180); }
   return Math.max(-1, Math.min(1, cmd + pilot.avoid));
 }
 /** Tiếng bíp ngắn (cảnh báo trợ lái). @param {number} f tần số Hz @param {number} dur giây */
@@ -2516,6 +2551,7 @@ function frame(fixed) {
     const px = ship.pos.x + fwd.x * lx, pz = ship.pos.z + fwd.z * lx, dx = b.position.x - px, dz = b.position.z - pz, d = Math.hypot(dx, dz);
     if (d < 3.4 && d > 0.01) { b.position.x += dx / d * (3.4 - d); b.position.z += dz / d * (3.4 - d); ship.v *= 0.985; }
   }
+  if (MC.update(dt, t)) { shipVel.set(0, 0, 0); fwd.set(Math.cos(ship.head), 0, -Math.sin(ship.head)); } // mắc cạn: tàu đứng im chờ cứu hộ (mac-can.js)
 
   // --- tàu nổi theo sóng, ngóc mũi khi tăng tốc, nghiêng vào khúc cua ---
   {
@@ -2528,7 +2564,7 @@ function frame(fixed) {
     const trim = 0.075 * smooth(1.5, 8, sp) - 0.04 * smooth(8, 16, sp);
     const lean = Math.max(-0.16, Math.min(0.16, ship.yawRate * ship.v * 0.03));
     boat.position.set(ship.pos.x, bob.y - 0.05 - 0.12 * smooth(2, 9, sp) + 0.1 * smooth(9, 16, sp), ship.pos.z);
-    boat.rotation.set(bob.r - lean, ship.head, bob.p + trim);
+    boat.rotation.set(bob.r - lean + MC.list, ship.head, bob.p + trim - MC.list * 0.3); // MC.list: mắc cạn thì nghiêng mạn, chúi mũi
     animSailors(dt, t, bob.r - lean);
     boat.updateMatrixWorld();
   }
@@ -2601,10 +2637,28 @@ function frame(fixed) {
     camera.position.set(0.9, 5.7, 0); boat.localToWorld(camera.position);
     camera.quaternion.copy(boat.quaternion).multiply(qBridge);
   } else {
-    if (cam.mode === 1) cam.yaw += dt * 0.12;
+    // máy quay tự xoay về tàu tấn công / tàu bỏ chạy / tàu mục tiêu kiểm tra (focusCam)
+    const fo = camFocus.o;
+    let focusing = false;
+    if (fo) {
+      if (now - cam.lastDrag < 0.3 || now > camFocus.until || fo.dead || fo.gone || cam.mode === 1) camFocus.o = null;
+      else {
+        const dx = fo.pos.x - ship.pos.x, dz = fo.pos.z - ship.pos.z, d = Math.hypot(dx, dz);
+        if (d > 1500) camFocus.o = null;
+        else {
+          focusing = true; camFocus.dir.set(dx / (d || 1), 0, dz / (d || 1)); camFocus.dist = d;
+          const want = Math.atan2(-dz, dx) - ship.head + 0.35 * camFocus.side;
+          cam.yaw = angDiff(cam.yaw, 0); cam.yaw += angDiff(want, cam.yaw) * (1 - Math.exp(-dt * 2.4));
+        }
+      }
+    }
+    camFocus.k += ((focusing ? 1 : 0) - camFocus.k) * (1 - Math.exp(-dt * 2));
+    if (focusing) { /* đang nhìn theo tàu kia */ }
+    else if (cam.mode === 1) cam.yaw += dt * 0.12;
     else if (now - cam.lastDrag > 2.5) cam.yaw += (0.45 - cam.yaw) * (1 - Math.exp(-dt * 0.7));
     const phi = ship.head + Math.PI + cam.yaw;
     camTarget.copy(ship.pos).addScaledVector(fwd, 4).setY(3);
+    if (camFocus.k > 0.01) camTarget.addScaledVector(camFocus.dir, camFocus.k * Math.min(camFocus.dist * 0.3, 40)); // dịch điểm nhìn về phía tàu kia
     camDesired.set(Math.cos(phi) * Math.cos(cam.pitch), 0, -Math.sin(phi) * Math.cos(cam.pitch)).multiplyScalar(cam.dist).add(ship.pos);
     camDesired.y = Math.max(cam.dist * Math.sin(cam.pitch) + 2.5, waveH(camDesired.x, camDesired.z, t, S.amp) + 1.2);
     const dragging = now - cam.lastDrag < 0.15;
@@ -2725,7 +2779,7 @@ function fitModel(root, { len, h, rotY = 0, yMin = 0 }) {
   }
 })();
 
-window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot, inspect, bienBanData, moBienBan, LT, BN, routeTo, solid, findPath,
+window.__g = { game, vessels, ship, cam, choice, applyChoice, CD, pilot, inspect, bienBanData, moBienBan, LT, BN, routeTo, solid, findPath, MC, camFocus, focusCam, shoalAt,
   // chỉ để kiểm thử: vật thể dưới điểm ảnh (px, py)
   pickAt: (px, py) => { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(px / innerWidth * 2 - 1, -py / innerHeight * 2 + 1), camera);
     const vis = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };

@@ -15,10 +15,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { datNhan } from './nhan.js';
-import { BASE } from './tru-so.js';
-import { pushHull, repelLand } from './dia-hinh.js';
-/** Điểm (x, z) nằm trên bờ khu trụ sở (dải đất phía bắc cầu cảng) — cộng lề `pad` m. */
-const onLand = (x, z, pad) => x > BASE.x0 - pad && x < BASE.x1 + pad && z < BASE.quayZ + pad;
+import { pushHull, repelLand, onLand } from './dia-hinh.js'; // onLand: sân cảng + đồi cây (cả hai cánh đồi)
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));

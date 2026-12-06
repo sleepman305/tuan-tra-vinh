@@ -785,12 +785,14 @@ export function initHaiChien(ctx) {
       let ux, uz;
       if (sp.passive) {
         f.run = d < 330 || f.hp < f.hpMax;
+        if (f.run && !f.camSeen && game.started) { f.camSeen = true; ctx.onSpot?.(f, 2, 8); } // tàu lậu bỏ chạy: máy quay xoay cho thấy tàu
         if (f.run) { ux = -tx; uz = -tz; f.v = Math.max(f.v, 2); } // bỏ chạy
         else { f.baseH ??= f.head; const a = f.baseH + Math.sin(t * 0.07 + f.wobble) * 0.6; ux = Math.cos(a); uz = -Math.sin(a); }
         const u = tacticPassive(f, dt, d); if (u) { ux = u[0]; uz = u[1]; }
         if (d > 1700) f.gone = true;
       } else if (f.flee || (game.over && !endlessOn)) { ux = -tx; uz = -tz; if (d > 950) f.gone = true; }
       else {
+        if (!f.camSeen && d < 520 && game.started) { f.camSeen = true; ctx.onSpot?.(f, 3, 7); } // phát hiện tàu tấn công mình: máy quay xoay về phía nó
         const R = sp.R + Math.sin(t * 0.13 + f.wobble) * sp.R * 0.2, rr = clamp((d - R) / 60, -1.6, 1.6);
         ux = -tz * f.orbit + tx * rr; uz = tx * f.orbit + tz * rr;
       }

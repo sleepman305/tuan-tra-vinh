@@ -252,6 +252,11 @@ export function createKhoang(ctx) {
     for (let k = 0; k < n; k++) add(id, Math.random() < 0.3 ? 2 : 1, nguon);
     ctx.toast(`Thu giữ ${n} kiện tang vật vào khoang (phím I hoặc nút Khoang để bán sung công).`, 'info');
   }
+  /**
+   * Chi tiền từ quỹ (phí cứu hộ kéo tàu mắc cạn — mac-can.js). Quỹ được phép âm (nợ), khi âm thì không mua nâng cấp được.
+   * @param {number} v số tiền (triệu đồng) @returns {number} quỹ còn lại
+   */
+  function spend(v) { st.tien -= v; save(); render(); btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse'); return st.tien; }
   render(); btn.classList.remove('on');
-  return { add, seize, log, stars: st.sao, open, close, isOpen: () => !md.hidden, show: () => btn.classList.add('on') };
+  return { add, seize, log, spend, tien: () => st.tien, stars: st.sao, open, close, isOpen: () => !md.hidden, show: () => btn.classList.add('on') };
 }

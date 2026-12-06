@@ -17,6 +17,12 @@ import * as THREE from 'three';
 
 /** Mép bờ kè và điểm sửa tàu (cầu cảng). */
 export const BASE = { x: 0, z: 0, quayZ: -4.5, x0: -450, x1: 150, healR: 46 };
+/**
+ * Khối đồi cây phía sau sân cảng (đất liền thật): rộng W × sâu D mét, tâm theo trục x của sân, mép trước ở zFront.
+ * dia-hinh.js dùng đúng số này làm vùng va chạm — trước 06/12/2026 va chạm chỉ phủ phần sân cảng (rộng 600 m) trong khi
+ * đồi rộng 1.400 m, nên tàu chạy xuyên hai cánh đồi (HT báo lỗi "tàu đi được xuyên đất liền").
+ */
+export const HILL = { W: 1400, D: 900, cx: (BASE.x0 + BASE.x1) / 2, zFront: BASE.quayZ - 226 };
 
 const BASE_URL = import.meta.env.BASE_URL || './';
 
@@ -90,7 +96,7 @@ export function makeTruSo(o) {
 
   // ---------- Đồi cây phía sau ----------
   {
-    const geo = new THREE.PlaneGeometry(1400, 900, 120, 80); geo.rotateX(-Math.PI / 2);
+    const geo = new THREE.PlaneGeometry(HILL.W, HILL.D, 120, 80); geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position, col = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i) - 450; // vùng z ∈ [−900, 0] tính từ mép sau bãi
@@ -102,7 +108,7 @@ export function makeTruSo(o) {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
     const hill = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
-    hill.position.set((BASE.x0 + BASE.x1) / 2, QUAY_TOP - 0.3, BASE.quayZ - 226); hill.receiveShadow = true; g.add(hill);
+    hill.position.set(HILL.cx, QUAY_TOP - 0.3, HILL.zFront); hill.receiveShadow = true; g.add(hill);
     // rừng thông/keo trên đồi: dùng lại khối cây của núi đá
     if (o.TREE_GEO) {
       const N = isMobile ? 500 : 1400, tr = new THREE.InstancedMesh(o.TREE_GEO, o.TREE_MAT, N), cc = new THREE.Color();
