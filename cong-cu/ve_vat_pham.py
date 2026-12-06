@@ -34,6 +34,7 @@ VAT = {
     "bo-sua-chua": "an orange metal toolbox with a big chrome wrench and a welding torch",
     "man-khoi": "a smoke grenade canister releasing a thick billowing white smoke cloud",
     "radar": "a modern naval radar dome and rotating antenna with a glowing green screen",
+    "ban-tu-dong": "a naval automatic fire control unit: a compact gun turret with an electro-optical targeting sensor ball and a glowing red laser crosshair",
     "co-hai-tac": "a tattered black pirate flag on a short pole, white skull and crossed swords",
 }
 

@@ -74,7 +74,7 @@ export function initHaiChien(ctx) {
   const me = {
     hp: 100, hpMax: 100, armor: 0, fire: 1, spd: 1, lai: 1, tam: 1, radar: false,
     wp: { smg: 0, mg: 0, water: 0, missile: false }, ammo: 0, missiles: 0, items: { ext: 0, rep: 0, smoke: 0 },
-    burning: 0, fireproof: 0, smokeT: 0, inv: 0, dead: false, deadT: 0, firing: false, btnFire: false,
+    burning: 0, fireproof: 0, smokeT: 0, inv: 0, dead: false, deadT: 0, firing: false, btnFire: false, autoFire: false, autoOn: false,
     ups: [], kills: 0, picked: 0, dealt: 0, taken: 0, flash: 0, hpShow: 100, deaths: 0,
   };
   /** Tầm bắn thực của vũ khí w = tầm gốc × hệ số kính ngắm me.tam (vật phẩm 'kinh-ngam', HT yêu cầu 05/12/2026). */
@@ -259,6 +259,7 @@ export function initHaiChien(ctx) {
     else if (id === 'banh-lai') { const d = 0.12 * k; me.lai += d; up('Lái', () => (me.lai -= d)); s = `Lái +${pct(d)} → ×${nf1(me.lai)}`; }
     else if (id === 'than-tau') { const d = Math.round(20 * k); me.hpMax += d; me.hp = Math.min(me.hpMax, me.hp + d); up('Thân tàu', () => { me.hpMax -= d; me.hp = Math.min(me.hp, me.hpMax); }); s = `Thân tàu tối đa +${d} (hồi ${d})`; fx.number(numAt(), '+' + d, 'heal'); }
     else if (id === 'kinh-ngam') { const o = me.tam; me.tam = Math.min(1.6, o + 0.12 * k); const d = me.tam - o; up('Kính ngắm', () => (me.tam -= d)); s = `Tầm bắn +${pct(d)} → súng máy ${Math.round(rng('mg'))} m, tên lửa ${Math.round(rng('missile'))} m`; }
+    else if (id === 'ban-tu-dong') { me.autoFire = true; up('Tự động bắn', () => (me.autoFire = false)); s = 'Súng tự bắn khi hải tặc vào tầm · vẫn giữ BẮN được để bắn tay'; }
     else if (id === 'radar') { me.radar = true; up('Radar cải tiến', () => (me.radar = false)); s = 'Radar hiện mọi thùng hàng và hải tặc ở xa'; }
     else if (id === 'sung-tieu-lien') { me.wp.smg = Math.min(3, me.wp.smg + 1); up('Tiểu liên', () => (me.wp.smg = Math.max(0, me.wp.smg - 1))); s = `Ba chiến sĩ ở mũi tàu · cấp ${LA_MA[me.wp.smg]} · tầm ${Math.round(rng('smg'))} m`; }
     else if (id === 'sung-may') { me.wp.mg = Math.min(3, me.wp.mg + 1); me.ammo += 200; up('Súng máy', () => (me.wp.mg = Math.max(0, me.wp.mg - 1))); s = `Súng máy cấp ${LA_MA[me.wp.mg]} · +200 viên (${me.ammo})`; }
@@ -276,6 +277,7 @@ export function initHaiChien(ctx) {
     if (id === 'giap') return me.armor < 0.6;
     if (id === 'dong-co') return me.spd < 1.6;
     if (id === 'radar') return !me.radar;
+    if (id === 'ban-tu-dong') return !me.autoFire;
     if (id === 'kinh-ngam') return me.tam < 1.6;
     if (id === 'sung-tieu-lien') return me.wp.smg < 3;
     if (id === 'sung-may') return me.wp.mg < 3;
@@ -995,7 +997,17 @@ export function initHaiChien(ctx) {
    * @param {number} dt giây. @param {number} now giờ thực (giây). @param {number} t thời gian trò chơi (giây).
    */
   function update(dt, now, t) {
-    me.firing = !!((keys.KeyF || me.btnFire || AUTO) && game.started); // AUTO: ?tudong=1 chỉ dùng khi chơi thử tự động
+    // Vật phẩm "Bộ điều khiển hoả lực tự động" (lệnh HT 06/12/2026 "Thêm item tự động bắn khi gần địch"): có địch trong tầm
+    // súng (tiểu liên, súng máy, pháo nước — không tự phóng tên lửa) thì tự bóp cò. Chỉ nhắm hải tặc và tàu lậu ĐANG bỏ chạy;
+    // tàu lậu chưa chạy, tàu dân sự không bị tự bắn.
+    let autoT = null;
+    if (me.autoFire && !me.dead && game.started) {
+      const gr = Math.max(me.wp.smg ? rng('smg') : 0, me.wp.mg && me.ammo > 0 ? rng('mg') : 0, me.wp.water ? rng('water') : 0);
+      if (gr > 0) { autoT = pick(gr); if (autoT && autoT.isFoe && (autoT.hid || (autoT.passive && !autoT.run))) autoT = null; }
+    }
+    if (!!autoT !== me.autoOn) { me.autoOn = !!autoT; fireBtn.classList.toggle('auto', me.autoOn); }
+    if (fireBtn.dataset.auto !== String(me.autoFire)) { fireBtn.dataset.auto = String(me.autoFire); fireBtn.querySelector('em').textContent = me.autoFire ? 'TỰ ĐỘNG' : 'F'; }
+    me.firing = !!((keys.KeyF || me.btnFire || AUTO || autoT) && game.started); // AUTO: ?tudong=1 chỉ dùng khi chơi thử tự động
     // chương
     if (game.started && !game.over) {
       const el = now - game.t0;

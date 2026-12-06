@@ -101,7 +101,10 @@ export function makeTruSo(o) {
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i) - 450; // vùng z ∈ [−900, 0] tính từ mép sau bãi
       const d = -z, n = Math.sin(x * 0.011) * 0.5 + Math.sin(x * 0.027 + 1.3) * 0.3 + Math.sin(x * 0.004 - 0.7) * 0.6;
-      const h = Math.max(0, Math.min(1, d / 260)) * (38 + 70 * (0.5 + 0.5 * n)) + Math.sin(x * 0.06 + z * 0.05) * 2.5;
+      // HT báo 06/12/2026 "Núi bị hiển thị trong suốt nhìn thấy lõi": đồi chỉ là một tấm mặt, hai sườn + phía sau bị cắt
+      // cụt ở độ cao tới 100 m nên nhìn ngang thấy hở bên dưới. Nay hạ dần độ cao về bãi thấp trong 220 m sát mép bên + mép sau.
+      const edge = Math.min(HILL.W / 2 - Math.abs(x), HILL.D - d), f = edge <= 0 ? 0 : edge >= 220 ? 1 : (edge / 220) * (edge / 220) * (3 - 2 * edge / 220);
+      const h = Math.max(0.25, (Math.max(0, Math.min(1, d / 260)) * (38 + 70 * (0.5 + 0.5 * n)) + Math.sin(x * 0.06 + z * 0.05) * 2.5) * f);
       p.setY(i, h); p.setZ(i, z);
       const k = 0.75 + R() * 0.25, gg = h > 4 ? 1 : 0.6;
       col.set([0.13 * k * gg + (1 - gg) * 0.45, 0.24 * k * gg + (1 - gg) * 0.43, 0.11 * k * gg + (1 - gg) * 0.38], i * 3);
@@ -109,6 +112,9 @@ export function makeTruSo(o) {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
     const hill = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
     hill.position.set(HILL.cx, QUAY_TOP - 0.3, HILL.zFront); hill.receiveShadow = true; g.add(hill);
+    // chân đồi: khối đặc màu cát đá cắm xuống dưới mặt nước, che kín mép tấm mặt đồi khi nhìn ngang từ biển
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(HILL.W, 6, HILL.D), new THREE.MeshStandardMaterial({ color: 0x8a7f63, roughness: 1 }));
+    foot.position.set(HILL.cx, QUAY_TOP - 0.3 + 0.15 - 3, HILL.zFront - HILL.D / 2); foot.receiveShadow = true; g.add(foot);
     // rừng thông/keo trên đồi: dùng lại khối cây của núi đá
     if (o.TREE_GEO) {
       const N = isMobile ? 500 : 1400, tr = new THREE.InstancedMesh(o.TREE_GEO, o.TREE_MAT, N), cc = new THREE.Color();
@@ -329,7 +335,8 @@ export function makeTruSo(o) {
     // dọn núi đá sinh ngẫu nhiên lỡ nằm trên đất liền / sát mép kè
     for (let i = towers.length - 1; i >= 0; i--) {
       const tw = towers[i], x = tw.grp.position.x + tw.ox, z = tw.grp.position.z + tw.oz;
-      if (x > BASE.x0 - tw.R - 60 && x < BASE.x1 + tw.R + 60 && z < BASE.quayZ + tw.R + 60) {
+      const onHill = x > HILL.cx - HILL.W / 2 - tw.R - 40 && x < HILL.cx + HILL.W / 2 + tw.R + 40 && z < HILL.zFront + tw.R + 40 && z > HILL.zFront - HILL.D - tw.R - 40; // núi đá cắm trong đồi (lộ "lõi")
+      if (onHill || (x > BASE.x0 - tw.R - 60 && x < BASE.x1 + tw.R + 60 && z < BASE.quayZ + tw.R + 60)) {
         const m = tw.grp.children.find(ch => ch.position.x === tw.ox && ch.position.z === tw.oz); if (m) m.visible = false; towers.splice(i, 1);
       }
     }

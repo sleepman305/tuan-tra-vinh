@@ -75,6 +75,12 @@ Từ 05/12 làm thẳng trong kho này (không qua OhMyGame nữa). Sổ cũ c�
     kiểm tra mới; vuốt màn hình là huỷ; mắc cạn thì quay về tàu cứu hộ (pri 4).
   - Thử: `__g.MC._test.ground()`, `__g.MC._test.off=true` (tắt mắc cạn để thử va chạm), `__OHMYGAME_PLAYTEST__.step(ms)` tua giờ.
 
+- 06/12 sáng HT gửi ảnh IMG_0010 (nguyên văn: "Núi bị hiển thị trong suốt nhìn thấy lõi như ở góc trái ảnh. Thêm item tự động bắn khi
+  gần địch."). XONG: đồi trụ sở (tru-so.js) vuốt độ cao về bãi thấp 220 m sát hai sườn + mép sau, thêm khối chân đồi đặc cắm
+  xuống nước, dọn núi đá ngẫu nhiên cắm trong đồi; vật phẩm `ban-tu-dong` (Bộ điều khiển hoả lực tự động, biểu tượng Flow):
+  `me.autoFire` → tự bóp cò khi hải tặc / tàu lậu đang chạy vào tầm tiểu liên, súng máy, pháo nước (không tự phóng tên lửa),
+  nút BẮN hiện "TỰ ĐỘNG", viền vàng khi đang tự bắn.
+
 ## Bẫy đã gặp (05/12)
 - Ô VUÔNG ĐEN nhấp nháy = NaN cả một hạt Points: (1) `smoothstep(.5,.1,x)` ngưỡng ngược → không xác định theo chuẩn GLSL;
   (2) `Math.pow(1 - fr, 1.6)` khi hạt vừa quá tuổi (1−fr < 0) → NaN vào thuộc tính độ mờ. Luôn kẹp cơ số ≥ 0, ngưỡng tăng dần.
